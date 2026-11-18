@@ -68,11 +68,16 @@ function main(array $argv): int
         : ['tests/basic', 'ext/standard', 'ext/session', 'ext/filter', 'ext/zlib', 'ext/mbstring'];
 
     $swerveRoot = \dirname(__DIR__, 2);
-    $extSo      = \getenv('PHASYNC_EXT_SO');
-    if (false === $extSo || !\is_file($extSo)) {
-        \fwrite(\STDERR, "PHASYNC_EXT_SO is not set to a built ext-phasync .so\n");
+    $extSo      = [];
+    foreach (['PHASYNC_EXT_SO', 'SWERVE_EXT_SO'] as $var) {
+        $so = \getenv($var);
+        if (false === $so || !\is_file($so)) {
+            \fwrite(\STDERR, "$var is not set to a built extension .so\n");
 
-        return 2;
+            return 2;
+        }
+        $extSo[] = '-d';
+        $extSo[] = "extension=$so";
     }
     $phpCgi = find_php_cgi();
 
@@ -214,7 +219,7 @@ function settings2array(array $lines, array &$out): void
     }
 }
 
-function run_group(array $group, string $phpSrcRoot, string $swerveRoot, string $extSo, string $appFile, ?string $phpCgi, array &$totals): void
+function run_group(array $group, string $phpSrcRoot, string $swerveRoot, array $extSo, string $appFile, ?string $phpCgi, array &$totals): void
 {
     $iniFlags = [];
     foreach ($group['ini'] as $name => $value) {
@@ -223,7 +228,7 @@ function run_group(array $group, string $phpSrcRoot, string $swerveRoot, string 
     }
     $addr = free_address();
     $log  = \tempnam(\sys_get_temp_dir(), 'phptharness-log-');
-    $cmd  = ['setsid', \PHP_BINARY, '-d', "extension=$extSo", ...$iniFlags, "$swerveRoot/bin/swerve.php", "--http=$addr", '--workers=1', "--log=$log", $appFile];
+    $cmd  = ['setsid', \PHP_BINARY, ...$extSo, ...$iniFlags, "$swerveRoot/bin/swerve.php", "--http=$addr", '--workers=1', "--log=$log", $appFile];
     $process = \proc_open(
         $cmd,
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],

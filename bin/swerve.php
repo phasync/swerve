@@ -10,7 +10,7 @@
  *     swerve [--http=127.0.0.1:8080|unix:/path] [--workers=N] [--log=FILE] [--grace=SECONDS] [--watch] [--pubsub-ring=N] [swerve.php | -S [dir] [router.php]]
  */
 
-use phasync\ext;
+use Swerve\ext;
 use Psr\Log\LogLevel;
 use Swerve\Lot\Lot;
 use Swerve\Lot\Supervisor;
@@ -32,24 +32,47 @@ require $autoload;
             $flags[] = $cmd[++$i];
         }
     }
-    if (!\extension_loaded('phasync') || !\ini_get('phasync.keywords')) {
-        // Started on plain PHP (vendor/bin/swerve's shebang): start over through phasync's
-        // bin/phasync, which loads the extension phasync bundles and turns its keywords on; once
-        $phasync = \dirname((new \ReflectionClass(\phasync::class))->getFileName()) . '/bin/phasync';
-        if (\getenv('SWERVE_STARTED_OVER')) {
-            // An extension loaded with -d that phasync does not support: phasync's run() says why
-            try {
-                \phasync::run(static fn () => null);
-                $message = 'the phasync extension ' . \phpversion('phasync') . ' is loaded, without phasync.keywords';
-            } catch (\RuntimeException $e) {
-                $message = $e->getMessage();
+    // swerve runs on ext-phasync (the event loop) and ext-swerve (request lifecycles)
+    $needs  = ['phasync' => '2.1.0', 'swerve' => '0.1.0'];
+    $absent = $old = [];
+    foreach ($needs as $name => $min) {
+        $version = \phpversion($name);
+        if (false === $version) {
+            $absent[] = $name;
+        } elseif (\version_compare($version, $min, '<')) {
+            $old[] = "the $name extension $version is loaded, swerve needs $min or later: `vendor/bin/pie install phasync/ext-$name` (or `pie install` system-wide) updates it";
+        }
+    }
+    if ($old) {
+        \fwrite(\STDERR, 'swerve: ' . \implode("\nswerve: ", $old) . "\n");
+        exit(1);
+    }
+    if ($absent) {
+        $bin = $GLOBALS['_composer_bin_dir'] ?? \getenv('COMPOSER_RUNTIME_BIN_DIR') ?: \dirname($autoload) . '/bin';
+        $php = "$bin/php";
+        $pie = "$bin/pie";
+        if (!\getenv('SWERVE_STARTED_OVER') && \is_executable($php) && \is_executable($pie)) {
+            // Plain PHP (vendor/bin/swerve's shebang): install the extensions into the project, then
+            // start over through charm/composer-pie's vendor/bin/php, which loads them
+            $installed = \explode('|', (string) \shell_exec(\escapeshellarg($php) . ' -r \'echo phpversion("phasync"), "|", phpversion("swerve");\' 2>/dev/null'));
+            foreach ($absent as $name) {
+                if (!($installed[(int) ('swerve' === $name)] ?? '')) {
+                    \fwrite(\STDERR, "swerve: the $name extension is not installed in this project: running `vendor/bin/pie install phasync/ext-$name`\n");
+                    \passthru(\escapeshellarg($pie) . ' install ' . \escapeshellarg("phasync/ext-$name"), $code);
+                    if (0 !== $code) {
+                        \fwrite(\STDERR, "swerve: installing ext-$name failed\n");
+                        exit(1);
+                    }
+                }
             }
-            \fwrite(\STDERR, "swerve: $message\n");
+            \putenv('SWERVE_STARTED_OVER=1');
+            \pcntl_exec($php, [...$flags, ...$argv]);
+            \fwrite(\STDERR, "swerve: could not start over through $php\n");
             exit(1);
         }
-        \putenv('SWERVE_STARTED_OVER=1');
-        \pcntl_exec(\PHP_BINARY, [...$flags, $phasync, ...$argv]);
-        \fwrite(\STDERR, "swerve: could not start over through $phasync\n");
+        \fwrite(\STDERR, 'swerve: needs the ' . \implode(' and ', $absent) . ' extension' . (\count($absent) > 1 ? 's' : '') . ', which '
+            . (\getenv('SWERVE_STARTED_OVER') ? 'the project\'s PHP still lacks' : 'this PHP lacks')
+            . ". Install: `vendor/bin/pie install phasync/ext-swerve` (and phasync/ext-phasync) in your project, or system-wide with `pie install`.\n");
         exit(1);
     }
     \putenv('SWERVE_STARTED_OVER');

@@ -90,17 +90,43 @@ function temp_path(bool $dir = false): string
  *
  * @return resource the process; its pid is the master's, and the process group's
  */
+/**
+ * The PHP arguments that load the built extensions: PHASYNC_EXT_SO (ext-phasync's phasync.so) and
+ * SWERVE_EXT_SO (ext-swerve's swerve.so), in that order.
+ *
+ * @return string[]
+ */
+function ext_flags(): array
+{
+    $phasync = getenv('PHASYNC_EXT_SO');
+    $swerve  = getenv('SWERVE_EXT_SO');
+    if (!$phasync || !$swerve) {
+        throw new RuntimeException('swerve needs ext-phasync and ext-swerve: set PHASYNC_EXT_SO and SWERVE_EXT_SO to built extensions');
+    }
+
+    return ['-d', "extension=$phasync", '-d', "extension=$swerve"];
+}
+
+/**
+ * The environment that makes every PHP started by a process load the built extensions, as composer-pie's
+ * vendor/bin/php does: for examples that start bin/swerve.php on plain PHP themselves.
+ *
+ * @return array{PHP_INI_SCAN_DIR: string}
+ */
+function ext_env(): array
+{
+    $dir = temp_path(true);
+    file_put_contents("$dir/swerve-test.ini", 'extension=' . getenv('PHASYNC_EXT_SO') . "\nextension=" . getenv('SWERVE_EXT_SO') . "\n");
+    ext_flags(); // the same check: both variables are set
+
+    return ['PHP_INI_SCAN_DIR' => ':' . $dir];
+}
+
 function swerve_spawn(array $args, ?string $fixture, array $php = [], array $env = [], array $out = [], ?string $cwd = null, array $wrap = [])
 {
-    $ext = getenv('PHASYNC_EXT_SO');
-    if (!$ext) {
-        // Swerve 0.2's master unconditionally needs run_next() from ext-phasync (no fallback):
-        // set PHASYNC_EXT_SO to a built extension, as AcceptTest's accept_start() does
-        throw new RuntimeException('swerve needs ext-phasync with run_next(): set PHASYNC_EXT_SO to a built extension');
-    }
     $path    = null === $fixture ? [] : [str_contains($fixture, '/') ? $fixture : __DIR__ . "/Fixtures/$fixture"];
     $process = proc_open(
-        ['setsid', ...$wrap, PHP_BINARY, '-d', "extension=$ext", ...$php, __DIR__ . '/../bin/swerve.php', ...$args, ...$path],
+        ['setsid', ...$wrap, PHP_BINARY, ...ext_flags(), ...$php, __DIR__ . '/../bin/swerve.php', ...$args, ...$path],
         $out + [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
         $cwd,
@@ -774,7 +800,7 @@ function read_to_end($conn, float $timeout = 5): array
 }
 
 /*
- * Helpers of the WebSocket and Server-Sent Events tests (tests/Fixtures/realtime.php): swerve without and with ext-phasync.
+ * Helpers of the WebSocket and Server-Sent Events tests (tests/Fixtures/realtime.php): swerve without and with the extensions.
  */
 
 // 0.2: ext-phasync is mandatory (the master needs run_next()), so there is no more "plain"

@@ -8,7 +8,7 @@ use Swerve\ClientRequest;
 use Swerve\Util\ObjectPoolTrait;
 
 /**
- * The `$sapi` object of `phasync\ext\sapi()` for one request: wraps swerve's
+ * The `$sapi` object of `Swerve\ext\sapi()` for one request: wraps swerve's
  * {@see ClientRequest}, as a SAPI module wraps the real connection.
  *
  * write() and read() go to the ClientRequest directly, in the request's own coroutine: a write
@@ -81,7 +81,7 @@ final class SapiRequest
             };
         }
         try {
-            \phasync\ext\sapi($code, $sapi);
+            \Swerve\ext\sapi($code, $sapi);
         } finally {
             unset(self::$requests[$scope]);
             $upgraded = $sapi->upgraded;

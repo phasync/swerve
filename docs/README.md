@@ -24,7 +24,7 @@ Read in this order when you build an application on swerve:
    [shared cache](../README.md#shared-cache), `Swerve::cache()`, [limiting a resource across workers](../README.md#limiting-a-resource-across-workers),
    `Swerve::container()`, and [one worker at a time](../README.md#one-worker-at-a-time).
 7. [Command line](command-line.md): every option.
-8. [Production](production.md): sizing, ext-phasync, systemd, Docker, nginx and TLS,
+8. [Production](production.md): sizing, ext-phasync and ext-swerve, systemd, Docker, nginx and TLS,
    reloads, limits.
 9. [Troubleshooting and reporting bugs](troubleshooting.md).
 
@@ -36,6 +36,6 @@ them: [`sse-chat`](../examples/sse-chat) and
 [`memcached`](../examples/memcached), a memcached server in every worker on top of the shared
 cache, with a [step-by-step tutorial](../examples/memcached/README.md).
 
-Swerve is at 0.x: options and APIs may change before 1.0. It runs on Linux, with PHP 8.2 or
+Swerve is at 0.x: options and APIs may change before 1.0. It runs on Linux, with PHP 8.3 or
 later and the `pcntl`, `posix` and `sockets` extensions, and `apcu` for the shared cache,
 publish/subscribe and the container.

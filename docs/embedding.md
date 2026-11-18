@@ -53,4 +53,4 @@ which writes to STDERR. PHP's own warnings go where `error_log` points, which in
 STDERR too. A terminal UI gives its own logger and sets `error_log` to a file, or both write
 over its screen.
 
-ext-phasync is needed, as for `swerve`.
+ext-phasync and ext-swerve are needed, as for `swerve`.

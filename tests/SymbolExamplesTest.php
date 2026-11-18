@@ -18,6 +18,7 @@ function run_symbol_example(string $file): array
         [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]],
         $pipes,
         dirname(__DIR__),
+        ext_env() + getenv(),
     );
     $output = stream_get_contents($pipes[1]);
 

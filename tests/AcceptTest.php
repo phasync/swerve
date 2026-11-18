@@ -6,14 +6,10 @@
 
 function accept_start(string $fixture, int $workers = 2, array $env = []): array
 {
-    $ext = getenv('PHASYNC_EXT_SO');
-    if (!$ext) {
-        throw new RuntimeException('These tests need ext-phasync with run_next(): set PHASYNC_EXT_SO');
-    }
     $addr    = free_address();
     $log     = temp_path();
     $process = proc_open(
-        ['setsid', PHP_BINARY, '-d', "extension=$ext", __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
+        ['setsid', PHP_BINARY, ...ext_flags(), __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],
         $pipes,
         __DIR__ . '/Fixtures/accept',

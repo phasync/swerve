@@ -4,7 +4,7 @@ namespace Swerve\Lot;
 
 use phasync;
 use phasync\CancelledException;
-use phasync\ext;
+use Swerve\ext;
 use phasync\ShutdownException;
 use phasync\Net\StreamDuplex;
 use Serializor\Codec;

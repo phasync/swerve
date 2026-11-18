@@ -66,6 +66,7 @@ Where:
   <https://github.com/phasync/swerve/issues>
 - phasync (coroutines, channels, timeouts):
   <https://github.com/phasync/phasync/issues>
-- ext-phasync (the extension): <https://github.com/phasync/ext-phasync/issues>
+- ext-phasync (the event loop): <https://github.com/phasync/ext-phasync/issues>
+- ext-swerve (request lifecycles): <https://github.com/phasync/ext-swerve/issues>
 
 When unsure which, file it with swerve.

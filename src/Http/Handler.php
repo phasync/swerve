@@ -40,7 +40,7 @@ final class Handler
             return self::sapi($root, static fn (ClientRequest $client) => self::route($client, $root) ?? $fallback, static function (ClientRequest $client, string $file): void {
                 \chdir(\dirname($file));
                 try {
-                    $app = \phasync\ext\include_global($file);
+                    $app = \Swerve\ext\include_global($file);
                     if (\is_object($app) && null !== $runner = self::symfonyRuntime()) {
                         $runner(); // a front controller of symfony/runtime returned its app (#113)
                     }

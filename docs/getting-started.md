@@ -6,9 +6,11 @@
 composer require phasync/swerve
 ```
 
-Swerve runs on the phasync extension, which ships with phasync: `vendor/bin/swerve` loads it by
-itself, or uses one installed with `pie install phasync/ext-phasync`. See
-[Production](production.md#ext-phasync) for what it does.
+Swerve runs on two PHP extensions, ext-phasync and ext-swerve. The first `vendor/bin/swerve` starts
+without them, installs both into the project (`vendor/bin/pie install phasync/ext-phasync` and
+`phasync/ext-swerve`, through charm/composer-pie, which Swerve requires) and starts over with them
+loaded; later starts just run. To install them yourself, run those two commands, or `pie install`
+for system-wide extensions. See [Production](production.md#ext-phasync-and-ext-swerve).
 
 ## A directory, as php -S serves it
 

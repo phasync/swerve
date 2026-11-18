@@ -6,7 +6,7 @@ one `Swerve\Swerve::accept()` call per lifecycle — and reports only where Swer
 baseline.
 
 ```
-PHASYNC_EXT_SO=/path/to/phasync.so php run.php <php-src-path> [dir ...]
+PHASYNC_EXT_SO=/path/to/phasync.so SWERVE_EXT_SO=/path/to/swerve.so php run.php <php-src-path> [dir ...]
 ```
 
 `dir` is one or more directories relative to `<php-src-path>` (default: `tests/basic`,

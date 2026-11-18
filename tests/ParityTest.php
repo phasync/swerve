@@ -14,7 +14,6 @@
  */
 function parity_start(string $mode): array
 {
-    $ext = getenv('PHASYNC_EXT_SO') ?: throw new RuntimeException('Set PHASYNC_EXT_SO to a built ext-phasync');
     if ('swerve' === $mode) {
         $addr    = free_address();
         $process = swerve_spawn(["--http=$addr", '--workers=1'], __DIR__ . '/Fixtures/parity/swerve.php');
@@ -30,7 +29,7 @@ function parity_start(string $mode): array
     }
     // The cache needs APCu for the CLI, which swerve sets for its workers: docs/embedding.md
     $process = proc_open(
-        [PHP_BINARY, '-d', "extension=$ext", '-d', 'apc.enable_cli=1', __DIR__ . '/Fixtures/parity/server.php'],
+        [PHP_BINARY, ...ext_flags(), '-d', 'apc.enable_cli=1', __DIR__ . '/Fixtures/parity/server.php'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
     );

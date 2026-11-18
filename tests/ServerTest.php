@@ -7,9 +7,8 @@
 /** @return array{0: resource, 1: resource, 2: resource, 3: array<string, string>} the process, its stdin, its stdout, and the address of each server */
 function server_start(): array
 {
-    $ext = getenv('PHASYNC_EXT_SO') ?: throw new RuntimeException('Swerve\Server needs ext-phasync: set PHASYNC_EXT_SO');
     $process = proc_open(
-        [PHP_BINARY, '-d', "extension=$ext", __DIR__ . '/Fixtures/server/servers.php'],
+        [PHP_BINARY, ...ext_flags(), __DIR__ . '/Fixtures/server/servers.php'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
     );

@@ -1,14 +1,19 @@
 # Production
 
-## ext-phasync
+## ext-phasync and ext-swerve
 
-ext-phasync is the PHP extension Swerve runs on. It ships inside
-[phasync](https://github.com/phasync/phasync), with prebuilt binaries for PHP 8.3 to 8.5 on Linux
-and macOS: `vendor/bin/swerve` loads the one for your PHP by itself, and uses one installed with
-`pie install phasync/ext-phasync` as it is. When neither fits (an extension phasync can't use),
-swerve says why and exits with code 1.
+Swerve runs on two PHP extensions: [ext-phasync](https://github.com/phasync/ext-phasync) 2.1 or later (the
+event loop) and [ext-swerve](https://github.com/phasync/ext-swerve) 0.1 or later (request lifecycles:
+`sapi()`, `run_next()`, the memo and the stat cache). `vendor/bin/swerve` on a PHP without them runs
+`vendor/bin/pie install phasync/ext-phasync` and `vendor/bin/pie install phasync/ext-swerve` in the
+project ([charm/composer-pie](https://github.com/charm-php/composer-pie): pre-built binaries when there
+are any, else a build, with a prompt before it downloads a compiler), and starts over through
+`vendor/bin/php`, which loads the project's extensions. In a Docker build or CI, run the two
+commands as a build step (`COMPOSER_PIE_TOOLCHAIN=1` allows the compiler download). To have them
+system-wide, `pie install phasync/ext-phasync phasync/ext-swerve` as root instead. An extension that
+is loaded but too old makes swerve say so and exit with code 1.
 
-What it does:
+What ext-phasync does:
 
 - A worker waits on its sockets with epoll, and is not limited by `stream_select()`, which fails for
   file descriptors of 1024 and up.

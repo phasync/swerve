@@ -70,7 +70,7 @@ Work that must outlive the worker's next reload belongs in a queue.
 ## The rule: never block a worker
 
 A call that blocks the process, instead of letting phasync switch coroutines, stops **every**
-request of that worker until it returns. [ext-phasync](production.md#ext-phasync), which swerve
+request of that worker until it returns. [ext-phasync](production.md#ext-phasync-and-ext-swerve), which swerve
 always loads, makes almost every waiting call wait as a coroutine: sockets and TLS, MySQL through
 mysqli or PDO, `curl_exec()` and curl-multi loops such as Guzzle's,
 `file_get_contents('https://...')`, pipes and child processes, file and DNS functions, `sleep()`

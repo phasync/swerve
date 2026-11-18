@@ -47,13 +47,15 @@ under php-fpm.
 
 ## Getting started
 
-Requirements: PHP 8.2 or later on Linux, with the `pcntl`, `posix` and `sockets` extensions, and `apcu` for
+Requirements: PHP 8.3 or later on Linux, with the `pcntl`, `posix` and `sockets` extensions, and `apcu` for
 the shared cache, publish/subscribe and the container.
-ext-phasync ships inside phasync, and swerve loads it by itself.
+Swerve runs on two extensions, ext-phasync (the event loop) and ext-swerve (request lifecycles), and installs
+them into your project the first time it starts (through [charm/composer-pie](https://github.com/charm-php/composer-pie);
+it asks before downloading a compiler if the machine has none).
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve -S public          # serve a directory as php -S does: WordPress, Laravel's public/
+vendor/bin/swerve -S public          # the first start installs the extensions; serve a directory as php -S does: WordPress, Laravel's public/
 vendor/bin/swerve                    # run ./swerve.php
 vendor/bin/swerve --watch            # during development: reload when a PHP file changes
 ```

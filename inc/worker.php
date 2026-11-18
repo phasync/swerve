@@ -18,7 +18,7 @@
         if (!Swerve\Lot\LotClient::get()->hello()) {
             return;
         }
-        phasync\ext\run_next(__FILE__);
+        Swerve\ext\run_next(__FILE__);
         try {
             require \getenv('SWERVE_APP');
         } catch (Swerve\WorkerStoppingException) {

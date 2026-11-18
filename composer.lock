@@ -4,8 +4,62 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b1530744380ef08e685377af2cf2df83",
+    "content-hash": "b045a27ffd6a3a904cdfecea2b81ce10",
     "packages": [
+        {
+            "name": "charm/composer-pie",
+            "version": "0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/charm-php/composer-pie.git",
+                "reference": "b45c6bf12f4d36029b7b2c32d5015f249c06331d"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/charm-php/composer-pie/zipball/b45c6bf12f4d36029b7b2c32d5015f249c06331d",
+                "reference": "b45c6bf12f4d36029b7b2c32d5015f249c06331d",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^11.0 || ^12.0"
+            },
+            "bin": [
+                "bin/pie",
+                "bin/php"
+            ],
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Charm\\ComposerPie\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Frode Børli",
+                    "email": "frode@ennerd.com"
+                }
+            ],
+            "description": "PIE (the PHP Foundation's extension installer), per project: install PHP extensions into vendor/ and run PHP with them loaded.",
+            "homepage": "https://github.com/charm-php/composer-pie",
+            "keywords": [
+                "composer",
+                "extensions",
+                "php-ext",
+                "pie"
+            ],
+            "support": {
+                "issues": "https://github.com/charm-php/composer-pie/issues",
+                "source": "https://github.com/charm-php/composer-pie"
+            },
+            "time": "2026-11-18T10:19:51+00:00"
+        },
         {
             "name": "fiber-interop/scope",
             "version": "v0.6.1",
@@ -5986,14 +6040,14 @@
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
-        "php": "^8.2",
+        "php": "^8.3",
         "ext-pcntl": "*",
         "ext-posix": "*",
         "ext-sockets": "*"
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.2.0"
+        "php": "8.3.0"
     },
     "plugin-api-version": "2.9.0"
 }

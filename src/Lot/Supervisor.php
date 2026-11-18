@@ -3,7 +3,7 @@
 namespace Swerve\Lot;
 
 use phasync;
-use phasync\ext;
+use Swerve\ext;
 use Psr\Log\LoggerInterface;
 use Swerve\Container;
 use Swerve\Util\SharedLog;
