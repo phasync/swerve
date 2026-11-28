@@ -221,6 +221,10 @@ require $autoload;
         exit(1);
     }
 
+    // As `php -S` says where it serves: the bound address, so port 0 shows the port it got
+    $logger->notice(1 === $workers ? 'Listening on {url} (1 worker)' : "Listening on {url} ($workers workers)", [
+        'url' => isset($path) ? "unix:$path" : 'http://' . \stream_socket_get_name($listener, false),
+    ]);
     $supervisor = new Supervisor(new Lot($listener, $logger), $logger, $workers, \dirname(__DIR__) . '/inc', $out, $workDir, $grace, $watch ? $workDir : null);
     try {
         phasync::run($supervisor->run(...));

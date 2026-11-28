@@ -46,6 +46,11 @@ it('serves a closure from a while (accept()) loop in every worker', function () 
     expect(count($pids))->toBe(2);
 });
 
+it('says where it listens as it starts, as php -S does', function () {
+    [, $addr, $log] = accept_start('hello.php', 1);
+    expect(file_get_contents($log))->toContain("Listening on http://$addr (1 worker)");
+});
+
 it('keeps a connection alive across requests, each handed to whichever worker is free', function () {
     [, $addr] = accept_start('hello.php', 2);
     $conn     = native_connect($addr);
