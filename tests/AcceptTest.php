@@ -159,6 +159,14 @@ it('runs a PSR-7 closure: ServerRequestInterface in, ResponseInterface out', fun
         ->and($response['body'])->toBe('psr7 /psr body');
 });
 
+it('answers a PSR-7 handler that dies with a fatal error with a 500, as a script, and serves the next request (#119)', function () {
+    [, $addr] = accept_start('psr7.php', 1);
+    $conn     = native_connect($addr);
+    fwrite($conn, "GET /fatal HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n");
+    expect(native_read_response($conn)['status'])->toBe(500)
+        ->and(accept_request(native_connect($addr), '/after')['body'])->toBe('psr7 /after ');
+});
+
 it('upgrades on a PSR-7 101 response: the request body is what the client sends after it, the response body goes back', function () {
     [, $addr] = accept_start('psr7.php', 1);
     $conn     = native_connect($addr);

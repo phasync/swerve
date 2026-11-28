@@ -17,6 +17,9 @@ while (Swerve\Swerve::accept(null, function (ServerRequestInterface $request) us
 
         return $factory->createResponse(101)->withHeader('Connection', 'Upgrade')->withHeader('Upgrade', 'shout')->withBody($out);
     }
+    if ('/fatal' === $request->getUri()->getPath()) { // a fatal error, not an exception (#119)
+        require __DIR__ . '/psr7-fatal.php';
+    }
     $response = $factory->createResponse('POST' === $request->getMethod() ? 201 : 200)->withHeader('X-Method', $request->getMethod());
     $response->getBody()->write('psr7 ' . $request->getUri()->getPath() . ' ' . (string) $request->getBody());
 

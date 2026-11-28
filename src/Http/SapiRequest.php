@@ -269,6 +269,13 @@ final class SapiRequest
      */
     public function send_headers(int $status, ?string $statusLine, array $headers): void
     {
+        if ($this->psr && !$this->upgraded && !$this->client->headersSent() && self::fatal()) {
+            // The handler died of a fatal error before it returned its response: a 500, as for a
+            // script that fails before its output (#119)
+            $this->client->sendResponseHeaders(500);
+
+            return;
+        }
         if ($this->upgraded || $this->psr) {
             return; // PHP's own headers: the application answers itself
         }
@@ -283,7 +290,13 @@ final class SapiRequest
         $this->client->sendResponseHeaders($status, $map, $reason);
     }
 
-    public function flush(): void
+    /** A fatal error is ending the request (it ends the run, so an earlier one cannot linger). */
+    private static function fatal(): bool
+    {
+        return \in_array(\error_get_last()['type'] ?? 0, [\E_ERROR, \E_CORE_ERROR, \E_COMPILE_ERROR, \E_USER_ERROR, \E_PARSE], true);
+    }
+
+        public function flush(): void
     {
         if ($this->upgraded || $this->psr) {
             return;

@@ -7,6 +7,7 @@ Needs ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync 
 - The extensions are installed through charm/composer-pie, which swerve now requires: `composer require phasync/swerve` and `vendor/bin/swerve ...` are enough. On a PHP without them, `vendor/bin/swerve` runs `vendor/bin/pie install phasync/ext-phasync` and `phasync/ext-swerve` in the project (once), then starts over through `vendor/bin/php`, which loads them, with the same `-d` flags and arguments. It no longer starts over through phasync's bin/phasync, and no longer uses the binary bundled in phasync. A project's PHP that still lacks them after starting over, or has an older one loaded, gets a message naming it and exit code 1 (no start-over loop, #94).
 - ext-phasync and ext-swerve are `suggest`ed, not required: Composer would refuse `composer require phasync/swerve` before they could be installed. PHP 8.3 is the floor (composer-pie's).
 - `vendor/bin/swerve` says where it listens as it starts, as `php -S` does: `Listening on http://127.0.0.1:8080 (8 workers)` (the bound address, so `--http=127.0.0.1:0` shows its port).
+- A PSR-7 handler that dies of a fatal error before it returns its response answers `500 Internal Server Error`, as a script does since #77; it answered an empty `200` (#119).
 - The tests load ext-swerve with `SWERVE_EXT_SO` beside `PHASYNC_EXT_SO`. `ServiceStartTest` moved here from phasync (it needs `Swerve\ext\sapi()`).
 
 ## 0.2.0 (2026-11-16)
