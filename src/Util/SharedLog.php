@@ -140,6 +140,9 @@ final class SharedLog
     /** Forget a process that is gone (the master, as it reaps a child). */
     public static function forget(int $pid): void
     {
+        if (!\function_exists('apcu_enabled') || !\apcu_enabled()) {
+            return; // no shared log without APCu: nothing was registered
+        }
         self::unregister($pid);
     }
 

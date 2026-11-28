@@ -8,6 +8,7 @@ Needs ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync 
 - ext-phasync and ext-swerve are `suggest`ed, not required: Composer would refuse `composer require phasync/swerve` before they could be installed. PHP 8.3 is the floor (composer-pie's).
 - `vendor/bin/swerve` says where it listens as it starts, as `php -S` does: `Listening on http://127.0.0.1:8080 (8 workers)` (the bound address, so `--http=127.0.0.1:0` shows its port).
 - A PSR-7 handler that dies of a fatal error before it returns its response answers `500 Internal Server Error`, as a script does since #77; it answered an empty `200` (#119).
+- Without APCu, a worker that died was never replaced: the master's `SharedLog::forget()` called APCu, which threw in the coroutine that watches the worker, silently. It now does nothing without APCu, as `Container::forget()` already did. (APCu's current release does not build on PHP 8.6; its development branch does.)
 - The tests load ext-swerve with `SWERVE_EXT_SO` beside `PHASYNC_EXT_SO`. `ServiceStartTest` moved here from phasync (it needs `Swerve\ext\sapi()`).
 
 ## 0.2.0 (2026-11-16)

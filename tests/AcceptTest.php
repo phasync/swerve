@@ -4,12 +4,12 @@
 // it back after each kept-alive response; workers loop worker.php through run_next(), each
 // running the app's swerve.php, whose Swerve::accept() calls serve the requests.
 
-function accept_start(string $fixture, int $workers = 2, array $env = []): array
+function accept_start(string $fixture, int $workers = 2, array $env = [], array $php = []): array
 {
     $addr    = free_address();
     $log     = temp_path();
     $process = proc_open(
-        ['setsid', PHP_BINARY, ...ext_flags(), __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
+        ['setsid', PHP_BINARY, ...ext_flags(), ...$php, __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],
         $pipes,
         __DIR__ . '/Fixtures/accept',
@@ -200,8 +200,8 @@ it('runs a PSR-7 closure under sapi(): PHP_SAPI, header(), and a form as getPars
         ->and($response['body'])->toBe('swerve {"a":"1","b":"2"} {"a":"1","b":"2"}');
 });
 
-it('replaces a worker that was killed', function () {
-    [, $addr] = accept_start('hello.php', 1);
+it('replaces a worker that was killed, with APCu or without', function (array $php) {
+    [, $addr] = accept_start('hello.php', 1, php: $php);
     $pid      = (int) substr(probe($addr, '/'), strlen('Hello from '));
     posix_kill($pid, SIGKILL);
     $deadline = microtime(true) + 5;
@@ -210,7 +210,10 @@ it('replaces a worker that was killed', function () {
     }
     expect($body)->toMatch('/^Hello from \d+\n$/')
         ->and((int) substr($body, strlen('Hello from ')))->not->toBe($pid);
-});
+})->with([
+    'APCu'                         => [[]],
+    'no APCu (the master forgets no shared log)' => [['-d', 'apc.enabled=0']],
+]);
 
 it('gives a closure handler the request body through php://input and $_POST', function () {
     [, $addr] = accept_start('body.php', 1);
