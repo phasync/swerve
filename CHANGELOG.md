@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-11-29)
 
-Needs ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone.
+Needs phasync 2.1.0 with ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone. Both extensions have pre-built binaries for PHP 8.3 to 8.6, NTS and ZTS, on Linux (glibc, musl) and macOS.
 
 - The extensions are installed through charm/composer-pie, which swerve now requires: `composer require phasync/swerve` and `vendor/bin/swerve ...` are enough. On a PHP without them, `vendor/bin/swerve` runs `vendor/bin/pie install phasync/ext-phasync` and `phasync/ext-swerve` in the project (once), then starts over through `vendor/bin/php`, which loads them, with the same `-d` flags and arguments. It no longer starts over through phasync's bin/phasync, and no longer uses the binary bundled in phasync. A project's PHP that still lacks them after starting over, or has an older one loaded, gets a message naming it and exit code 1 (no start-over loop, #94).
 - ext-phasync and ext-swerve are `suggest`ed, not required: Composer would refuse `composer require phasync/swerve` before they could be installed. PHP 8.3 is the floor (composer-pie's).

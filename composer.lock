@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b045a27ffd6a3a904cdfecea2b81ce10",
+    "content-hash": "bd2b25b15f763903363abb69768b7e88",
     "packages": [
         {
             "name": "charm/composer-pie",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/charm-php/composer-pie.git",
-                "reference": "b45c6bf12f4d36029b7b2c32d5015f249c06331d"
+                "reference": "61f5b5507ff508ccd833a2830ba184331d6524c0"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/charm-php/composer-pie/zipball/b45c6bf12f4d36029b7b2c32d5015f249c06331d",
-                "reference": "b45c6bf12f4d36029b7b2c32d5015f249c06331d",
+                "url": "https://api.github.com/repos/charm-php/composer-pie/zipball/61f5b5507ff508ccd833a2830ba184331d6524c0",
+                "reference": "61f5b5507ff508ccd833a2830ba184331d6524c0",
                 "shasum": ""
             },
             "require": {
@@ -58,7 +58,7 @@
                 "issues": "https://github.com/charm-php/composer-pie/issues",
                 "source": "https://github.com/charm-php/composer-pie"
             },
-            "time": "2026-11-18T10:19:51+00:00"
+            "time": "2026-11-29T14:14:03+00:00"
         },
         {
             "name": "fiber-interop/scope",
@@ -168,16 +168,16 @@
         },
         {
             "name": "phasync/phasync",
-            "version": "2.0.11",
+            "version": "2.1.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/phasync/phasync.git",
-                "reference": "63d5fff890acfdc238d704fbc44e0d4b12bec1d8"
+                "reference": "2628eb32667a0f982d564c81123dabae54dad06c"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/phasync/phasync/zipball/63d5fff890acfdc238d704fbc44e0d4b12bec1d8",
-                "reference": "63d5fff890acfdc238d704fbc44e0d4b12bec1d8",
+                "url": "https://api.github.com/repos/phasync/phasync/zipball/2628eb32667a0f982d564c81123dabae54dad06c",
+                "reference": "2628eb32667a0f982d564c81123dabae54dad06c",
                 "shasum": ""
             },
             "require": {
@@ -197,6 +197,9 @@
                 "friendsofphp/php-cs-fixer": "^3.58",
                 "pestphp/pest": "^2.34 || ^3.0",
                 "php-http/psr7-integration-tests": "^1.5"
+            },
+            "suggest": {
+                "ext-phasync": "The event-loop extension (pie install phasync/ext-phasync): non-blocking file, process and stream functions, preemption"
             },
             "bin": [
                 "bin/phasync"
@@ -236,9 +239,9 @@
             "description": "phasync asyncio library for PHP, providing seamless and efficient coroutines via PHP fibers",
             "support": {
                 "issues": "https://github.com/phasync/phasync/issues",
-                "source": "https://github.com/phasync/phasync/tree/2.0.11"
+                "source": "https://github.com/phasync/phasync/tree/2.1.0"
             },
-            "time": "2026-11-16T07:55:55+00:00"
+            "time": "2026-11-29T14:31:27+00:00"
         },
         {
             "name": "psr/container",
@@ -6047,7 +6050,9 @@
     },
     "platform-dev": {},
     "platform-overrides": {
-        "php": "8.3.0"
+        "php": "8.3.0",
+        "ext-phasync": "2.1.0",
+        "ext-swerve": "0.1.0"
     },
     "plugin-api-version": "2.9.0"
 }
