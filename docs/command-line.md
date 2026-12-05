@@ -3,7 +3,7 @@
 ```
 Usage: swerve [options] [swerve.php]
        swerve [options] -S [dir] [router.php]
-       swerve init            Write a minimal project into the current directory (never over a file)
+       swerve init            Write a minimal project into the current directory (never over a file; next release)
 
 Application:
   [swerve.php]           The application's runner, which calls Swerve::accept() (default: ./swerve.php)

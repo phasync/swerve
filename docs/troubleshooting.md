@@ -12,16 +12,22 @@ that limit does not apply to. If that fails too, give PIE a GitHub token (any to
 needed) and start again:
 
 ```bash
-GITHUB_TOKEN=<token> vendor/bin/swerve
+COMPOSER_AUTH='{"github-oauth":{"github.com":"<token>"}}' vendor/bin/swerve
 # or once, for every project: composer config -g github-oauth.github.com <token>
+# (composer-pie releases after 0.1.1 also take GITHUB_TOKEN=<token>)
 ```
+
+`The zip extension and unzip/7z commands are both missing` (the official Docker images): PIE
+cannot unpack the binary. `apt-get install -y unzip`, then start again; composer-pie releases after
+0.1.1 unpack it themselves.
 
 Or install the extensions system-wide and leave the project out of it: `pie install
 phasync/ext-phasync` and `pie install phasync/ext-swerve` (with the same token, if need be).
 
 ### No worker starts
 
-`Worker 0 failed to start: its swerve.php ended before it asked for a request`, then `no worker
+With swerve 0.3.0: the log says `Listening on ...`, then the same fatal error again and again, and
+requests hang. From the next release: `Worker 0 failed to start: its swerve.php ended before it asked for a request`, then `no worker
 has started: stopping`, exit status 1. The application failed before its first `Swerve::accept()`,
 and the error above says how; often a static-files directory that does not exist (`accept('public/',
 ...)` in a project without `public/`: pass `null` for none). Once a worker has started, one that

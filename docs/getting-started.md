@@ -38,7 +38,8 @@ composer require phasync/swerve
 vendor/bin/swerve init     # for a new project
 ```
 
-`swerve init` writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
+`swerve init` (new in the next release: with 0.3.0, write `swerve.php` as below) writes a project
+that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
 official PHP image, pcntl, sockets and APCu, and the extensions installed as the image builds),
 `.dockerignore` and a `README.md`. A file that already exists is kept as it is. `vendor/bin/swerve`
 then serves it on `http://127.0.0.1:8080`.

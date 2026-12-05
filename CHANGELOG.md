@@ -10,6 +10,10 @@
 
 - `vendor/bin/swerve init` writes a minimal working project into the current directory: `swerve.php`, `public/index.php`, a `Dockerfile` (official PHP image for the running PHP version, pcntl, sockets, APCu where it builds, unzip, and ext-phasync and ext-swerve installed as the image builds, so a container downloads nothing as it starts), `.dockerignore` and a `README.md`. It never overwrites a file. The Quick start begins with it.
 
+- A request body read yields to the other requests every 8 reads, also when the kernel hands out less than each read asks for (GitHub's runners): only full reads were counted, so a fast client could keep the worker until its body ended.
+- README and Getting started open with the requirements per platform (pcntl, posix, sockets; APCu optional; Docker and Debian commands).
+- Tests: servers a test started die with the test run, also when the run is killed (a reaper process); CI fails when a test leaves a server running, and runs PHP 8.3 to 8.6 with the released extensions.
+
 ## 0.3.0 (2026-11-29)
 
 Needs phasync 2.1.0 with ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone. Both extensions have pre-built binaries for PHP 8.3 to 8.6, NTS and ZTS, on Linux (glibc, musl) and macOS.

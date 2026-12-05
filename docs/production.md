@@ -10,7 +10,7 @@ project ([charm/composer-pie](https://github.com/charm-php/composer-pie): pre-bu
 are any, else a build, with a prompt before it downloads a compiler), and starts over through
 `vendor/bin/php`, which loads the project's extensions. In a Docker build or CI, run the two
 commands as a build step (`COMPOSER_PIE_TOOLCHAIN=1` allows the compiler download); the Dockerfile
-`vendor/bin/swerve init` writes does so, after installing `unzip`, which PIE needs to unpack the
+`vendor/bin/swerve init` writes (next release) does so, after installing `unzip`, which PIE needs to unpack the
 binaries on the official images. To have them
 system-wide, `pie install phasync/ext-phasync phasync/ext-swerve` as root instead. An extension that
 is loaded but too old makes swerve say so and exit with code 1.

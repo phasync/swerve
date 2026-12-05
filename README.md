@@ -84,7 +84,7 @@ anonymous download; see [Troubleshooting](docs/troubleshooting.md#the-first-star
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve init               # a new project: swerve.php, public/index.php, a Dockerfile, a README
+vendor/bin/swerve init               # a new project: swerve.php, public/index.php, a Dockerfile, a README (next release*)
 vendor/bin/swerve                    # run ./swerve.php; the first start installs the extensions
 vendor/bin/swerve --watch            # during development: reload when a PHP file changes
 vendor/bin/swerve -S public          # or serve a directory as php -S does: WordPress, Laravel's public/
@@ -92,6 +92,11 @@ vendor/bin/swerve -S public          # or serve a directory as php -S does: Word
 
 `swerve init` writes only files that don't exist yet. Its Dockerfile builds an image with the
 extensions installed as it builds: `docker build -t my-app . && docker run -p 8080:8080 my-app`.
+
+\* `swerve init` comes with the next release; 0.3.0, which `composer require` installs today, says
+"unknown command". Until then, write `swerve.php` yourself (the example at the top, saved in your
+project's root) and run `vendor/bin/swerve`, or serve a directory with `vendor/bin/swerve -S public`.
+[CHANGELOG.md](CHANGELOG.md) lists what is on main and not yet released.
 
 It listens on `http://127.0.0.1:8080` (`--http=0.0.0.0:8080` for other machines) and starts one
 worker per CPU thread; `--workers=2` is plenty to try it out.
