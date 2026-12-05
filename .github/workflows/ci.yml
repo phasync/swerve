@@ -32,3 +32,7 @@ jobs:
           echo "PHASYNC_EXT_SO=$(find "$PWD/vendor/php-ext" -name phasync.so | head -1)" >> "$GITHUB_ENV"
           echo "SWERVE_EXT_SO=$(find "$PWD/vendor/php-ext" -name swerve.so | head -1)" >> "$GITHUB_ENV"
       - run: vendor/bin/pest --colors=never
+      - name: No server a test started is left running
+        run: |
+          sleep 2
+          if pgrep -af 'bin/swerve\.php|tests/Fixtures/(parity|server)/|tests/Fixtures/reaper\.php'; then exit 1; fi
