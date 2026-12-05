@@ -311,6 +311,7 @@ final class Lot
      */
     private function ready($conn, string $read = ''): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'ready conn ' . (int) $conn . ' asking=' . \count($this->asking)), \FILE_APPEND); }
         if ('' !== $read) {
             $this->read[(int) $conn] = $read;
         }
@@ -323,6 +324,7 @@ final class Lot
 
     private function asked(\Socket $worker): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'asked by ' . \spl_object_id($worker)), \FILE_APPEND); }
         if (null !== $onReady = $this->onReady[$worker] ?? null) {
             unset($this->onReady[$worker]);
             $onReady();
@@ -376,6 +378,7 @@ final class Lot
      */
     private function hello(\Socket $worker): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'hello from ' . \spl_object_id($worker)), \FILE_APPEND); }
         if (isset($this->greeted[$worker], $this->onReady[$worker]) && !isset($this->stopping[$worker])) {
             $this->stopping[$worker] = 'S';
             ($this->onFailedStart[$worker] ?? static function (): void {})();
@@ -388,6 +391,7 @@ final class Lot
 
     private function withdraw(\Socket $worker): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'withdraw ' . \spl_object_id($worker)), \FILE_APPEND); }
         $left = new \SplQueue();
         foreach ($this->asking as $w) {
             if ($w !== $worker) {
@@ -400,6 +404,7 @@ final class Lot
     /** @param resource $conn */
     private function give(\Socket $worker, $conn): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'give to ' . \spl_object_id($worker)), \FILE_APPEND); }
         try {
             $read = $this->read[(int) $conn] ?? '';
             LotClient::send($worker, "C$read", $conn);
@@ -420,6 +425,7 @@ final class Lot
     /** The worker took the oldest connection sent to it ('A'): it holds it now. */
     private function taken(\Socket $worker): void
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'taken by ' . \spl_object_id($worker)), \FILE_APPEND); }
         [$conn] = $this->handed[$worker]->dequeue();
         --$this->inFlight;
         \fclose($conn);

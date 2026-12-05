@@ -34,6 +34,7 @@ test('a limit holds across the workers: requests that need the one slot take tur
 });
 
 test('a worker that dies holding a slot gives it back', function () {
+    getenv('SWERVE_DIAG') && file_put_contents(getenv('SWERVE_DIAG'), '');
     [$process, $addr, $log] = swerve_start(workers: 2, fixture: 'container.php');
     try {
         $holder = native_connect($addr);
@@ -45,9 +46,10 @@ test('a worker that dies holding a slot gives it back', function () {
             $line .= $more;
         }
         posix_kill((int) $m[1], SIGKILL);
+        getenv('SWERVE_DIAG') && file_put_contents(getenv('SWERVE_DIAG'), sprintf("%.4f test killed %s\n", microtime(true), $m[1]), FILE_APPEND);
         $start = microtime(true);
         $took = probe($addr, '/take', 5.0);
-        expect($took)->toBeString('no answer to /take in 5 s; the log: ' . file_get_contents($log))->toMatch('/^\d+ /');
+        expect($took)->toBeString('no answer to /take in 5 s; the log: ' . file_get_contents($log) . "\nDIAG:\n" . (getenv('SWERVE_DIAG') ? file_get_contents(getenv('SWERVE_DIAG')) : '') . shell_exec('ps -eo pid,ppid,stat,etime,args | grep -v grep | grep -E "swerve|worker|pest" | cut -c1-200'))->toMatch('/^\d+ /');
         expect(microtime(true) - $start)->toBeLessThan(3.0);
     } finally {
         native_stop($process);

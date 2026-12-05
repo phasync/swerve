@@ -177,6 +177,7 @@ final class Supervisor
         [$master, $channel] = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_SEQPACKET, 0);
         $pid                = $this->fork("$this->inc/worker.php", [$channel, $this->moves[$n][0]]);
         \fclose($channel);
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'started worker ' . $n . ' pid ' . $pid), \FILE_APPEND); }
         $this->slots[$n]      = $pid;
         $this->channels[$pid] = $master;
         $started              = \microtime(true);
@@ -427,10 +428,12 @@ final class Supervisor
     /** Wait for child $pid to exit: how it did. */
     private function waitFor(int $pid): string
     {
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'waitFor ' . $pid), \FILE_APPEND); }
         while (0 === \pcntl_waitpid($pid, $status, \WNOHANG)) {
             phasync::sleep(0.01);
         }
         unset($this->children[$pid]);
+        if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'reaped ' . $pid), \FILE_APPEND); }
         SharedLog::forget($pid);
         Container::forget($pid);
         phasync::raiseFlag($this->exited);

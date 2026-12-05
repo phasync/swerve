@@ -33,6 +33,7 @@ jobs:
           echo "PHASYNC_EXT_SO=$(find "$PWD/vendor/php-ext" -name phasync.so | head -1)" >> "$GITHUB_ENV"
           echo "SWERVE_EXT_SO=$(find "$PWD/vendor/php-ext" -name swerve.so | head -1)" >> "$GITHUB_ENV"
       - run: vendor/bin/pest --colors=never
+        env: { SWERVE_DIAG: /tmp/swerve-diag.txt }
       - name: No server a test started is left running
         run: |
           sleep 2

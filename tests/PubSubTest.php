@@ -261,6 +261,7 @@ test('a worker that falls a whole --pubsub-ring behind tells its subscribers the
 });
 
 test('after reloads, subscribers of the new workers get what is published', function () {
+    getenv('SWERVE_DIAG') && file_put_contents(getenv('SWERVE_DIAG'), '');
     [$process, $addr, $log] = swerve_start([], 2);
     try {
         for ($round = 1; $round <= 3; ++$round) {
@@ -275,7 +276,7 @@ test('after reloads, subscribers of the new workers get what is published', func
             swerve_signal($process, SIGHUP);
             $deadline = microtime(true) + 10;
             while (substr_count((string) file_get_contents($log), 'Reload complete') < $round) {
-                expect(microtime(true))->toBeLessThan($deadline);
+                expect(microtime(true))->toBeLessThan($deadline, file_get_contents($log) . "\nDIAG:\n" . (getenv('SWERVE_DIAG') ? file_get_contents(getenv('SWERVE_DIAG')) : ''));
                 usleep(50000);
             }
         }
