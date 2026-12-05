@@ -236,6 +236,7 @@ final class Lot
     public function serve($channel, ?\Closure $onReady = null, ?\Closure $onFailedStart = null): void
     {
         $socket                           = \socket_import_stream($channel);
+        $master                           = \posix_getpid();
         $this->sockets[(int) $channel]    = $socket;
         $this->onReady[$socket]           = $onReady ?? static function (): void {};
         if (null !== $onFailedStart) {
@@ -256,17 +257,21 @@ final class Lot
                 };
             }
         } finally {
-            unset($this->sockets[(int) $channel]);
-            $this->withdraw($socket);
-            // Sent, but the worker died before it took them: another worker serves them
-            $lost = $this->handed[$socket] ?? new \SplQueue();
-            unset($this->handed[$socket]);
-            $this->inFlight -= \count($lost);
-            if (!$lost->isEmpty() && !$this->closed) {
-                $this->logger->notice('A worker ended before it took {n} connection(s) sent to it: they go to another', ['n' => \count($lost)]);
-            }
-            foreach ($lost as [$conn, $read]) {
-                $this->closed ? \fclose($conn) : $this->ready($conn, $read);
+            // Not in a worker forked from the master, whose copy of this coroutine is destroyed
+            // as it exits: the master's connections are not its to hand on
+            if (\posix_getpid() === $master) {
+                unset($this->sockets[(int) $channel]);
+                $this->withdraw($socket);
+                // Sent, but the worker died before it took them: another worker serves them
+                $lost = $this->handed[$socket] ?? new \SplQueue();
+                unset($this->handed[$socket]);
+                $this->inFlight -= \count($lost);
+                if (!$lost->isEmpty() && !$this->closed) {
+                    $this->logger->notice('A worker ended before it took {n} connection(s) sent to it: they go to another', ['n' => \count($lost)]);
+                }
+                foreach ($lost as [$conn, $read]) {
+                    $this->closed ? \fclose($conn) : $this->ready($conn, $read);
+                }
             }
         }
     }
