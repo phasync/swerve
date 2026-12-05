@@ -670,6 +670,11 @@ final class LotClient
     public static function send(\Socket $to, string $type, $conn = null): void
     {
         $message = ['iov' => [$type]];
+        if ($conn instanceof \Socket) {
+            // As a stream: for a Socket object, socket_sendmsg() sent fd 0 instead of the socket's
+            // until PHP 8.4.24 and 8.5.9, and still does on 8.3 (php-src e463914)
+            $conn = \socket_export_stream($conn);
+        }
         if (null !== $conn) {
             $message['control'] = [['level' => \SOL_SOCKET, 'type' => \SCM_RIGHTS, 'data' => [$conn]]];
         }

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On PHP 8.3 (and 8.4 before 8.4.24, 8.5 before 8.5.9) a WebSocket moved to a WebSocket worker never answered: `socket_sendmsg()` passed fd 0 instead of the connection for a `Socket` object in `SCM_RIGHTS` (php-src e463914), so the WebSocket worker got its own stdin. Connections now go between processes as streams. The PHP 8.3 CI job is blocking again.
+
 ## 0.3.0 (2026-11-29)
 
 Needs phasync 2.1.0 with ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone. Both extensions have pre-built binaries for PHP 8.3 to 8.6, NTS and ZTS, on Linux (glibc, musl) and macOS.
