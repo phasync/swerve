@@ -23,6 +23,7 @@ final class ContainerSlot
 
     public function __destruct()
     {
+            if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'slot destruct ' . $this->key), \FILE_APPEND); }
         \apcu_dec("{$this->key}:n");
         \apcu_dec("{$this->key}:{$this->pid}");
         Container::released($this->key);
