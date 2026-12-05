@@ -47,11 +47,38 @@ under php-fpm.
 
 ## Getting started
 
-Requirements: PHP 8.3 or later on Linux, with the `pcntl`, `posix` and `sockets` extensions, and `apcu` for
-the shared cache, publish/subscribe and the container.
-Swerve runs on two extensions, ext-phasync (the event loop) and ext-swerve (request lifecycles), and installs
-them into your project the first time it starts (through [charm/composer-pie](https://github.com/charm-php/composer-pie);
-it asks before downloading a compiler if the machine has none).
+### Requirements
+
+Linux, PHP 8.3 to 8.6, with the `pcntl`, `posix` and `sockets` extensions. `composer require
+phasync/swerve` refuses to install without them. APCu is optional: the first run works without
+it, and only `Swerve::cache()`, limits in the container and publish/subscribe need it (they say so
+when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
+
+```bash
+# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in
+docker-php-ext-install pcntl sockets
+pecl install apcu && docker-php-ext-enable apcu          # optional
+
+# Official Docker image php:8.6-cli: no pecl, and APCu 5.1.28 does not build on PHP 8.6
+# (krakjoe/apcu#634, release pending); its master branch does:
+docker-php-ext-install pcntl sockets
+apt-get update && apt-get install -y git && docker-php-source extract \
+  && git clone --depth 1 https://github.com/krakjoe/apcu /usr/src/php/ext/apcu \
+  && docker-php-ext-install apcu                         # optional
+
+# Debian, Ubuntu (pcntl, posix and sockets come with php-cli; use your PHP version)
+apt install php8.3-cli php8.3-apcu
+```
+
+Swerve runs on two PHP extensions of its own, ext-phasync (the event loop) and ext-swerve (request
+lifecycles), and installs them into the project the first time it starts, as prebuilt binaries
+(through [charm/composer-pie](https://github.com/charm-php/composer-pie)), then runs on
+`vendor/bin/php`: the same PHP, with the project's extensions loaded. To install them yourself,
+`vendor/bin/pie install phasync/ext-phasync` and `vendor/bin/pie install phasync/ext-swerve`, or
+system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-phasync` and
+`pie install phasync/ext-swerve`.
+
+### Quick start
 
 ```bash
 composer require phasync/swerve
@@ -59,6 +86,9 @@ vendor/bin/swerve -S public          # the first start installs the extensions; 
 vendor/bin/swerve                    # run ./swerve.php
 vendor/bin/swerve --watch            # during development: reload when a PHP file changes
 ```
+
+It listens on `http://127.0.0.1:8080` (`--http=0.0.0.0:8080` for other machines) and starts one
+worker per CPU thread; `--workers=2` is plenty to try it out.
 
 `swerve.php` decides how many requests a worker serves at once:
 

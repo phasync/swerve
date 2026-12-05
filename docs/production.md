@@ -105,9 +105,11 @@ restart. Logs go to the journal (`journalctl -u myapp`).
 
 ```dockerfile
 FROM php:8.4-cli
+# APCu is optional (Swerve::cache(), container limits, publish/subscribe); for php:8.6-cli see Getting started
 RUN docker-php-ext-install pcntl sockets && pecl install apcu && docker-php-ext-enable apcu
 WORKDIR /app
 COPY . .
+RUN vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
 CMD ["vendor/bin/swerve", "--http=0.0.0.0:8080"]
 ```
 

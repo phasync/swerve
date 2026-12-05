@@ -1,16 +1,43 @@
 # Getting started
 
+## Requirements
+
+Linux, PHP 8.3 to 8.6, with the `pcntl`, `posix` and `sockets` extensions. `composer require
+phasync/swerve` refuses to install without them. APCu is optional: the first run works without
+it, and only `Swerve::cache()`, limits in the container and publish/subscribe need it (they say so
+when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
+
+```bash
+# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in
+docker-php-ext-install pcntl sockets
+pecl install apcu && docker-php-ext-enable apcu          # optional
+
+# Official Docker image php:8.6-cli: no pecl, and APCu 5.1.28 does not build on PHP 8.6
+# (krakjoe/apcu#634, release pending); its master branch does:
+docker-php-ext-install pcntl sockets
+apt-get update && apt-get install -y git && docker-php-source extract \
+  && git clone --depth 1 https://github.com/krakjoe/apcu /usr/src/php/ext/apcu \
+  && docker-php-ext-install apcu                         # optional
+
+# Debian, Ubuntu (pcntl, posix and sockets come with php-cli; use your PHP version)
+apt install php8.3-cli php8.3-apcu
+```
+
+Swerve runs on two PHP extensions of its own, ext-phasync (the event loop) and ext-swerve (request
+lifecycles), and installs them into the project the first time it starts, as prebuilt binaries
+(through [charm/composer-pie](https://github.com/charm-php/composer-pie)), then runs on
+`vendor/bin/php`: the same PHP, with the project's extensions loaded. To install them yourself,
+`vendor/bin/pie install phasync/ext-phasync` and `vendor/bin/pie install phasync/ext-swerve`, or
+system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-phasync` and
+`pie install phasync/ext-swerve`.
+
 ## Install
 
 ```bash
 composer require phasync/swerve
 ```
 
-Swerve runs on two PHP extensions, ext-phasync and ext-swerve. The first `vendor/bin/swerve` starts
-without them, installs both into the project (`vendor/bin/pie install phasync/ext-phasync` and
-`phasync/ext-swerve`, through charm/composer-pie, which Swerve requires) and starts over with them
-loaded; later starts just run. To install them yourself, run those two commands, or `pie install`
-for system-wide extensions. See [Production](production.md#ext-phasync-and-ext-swerve).
+See [Production](production.md#ext-phasync-and-ext-swerve) for the extensions in a Docker build or CI.
 
 ## A directory, as php -S serves it
 
@@ -19,7 +46,9 @@ vendor/bin/swerve -S public
 ```
 
 serves the files in `public/`, runs its PHP files, and sends every other request to
-`public/index.php`, as `php -S localhost:8080 -t public` does. Each request runs as under
+`public/index.php`, as `php -S localhost:8080 -t public` does. It listens on `http://127.0.0.1:8080`
+(`--http=0.0.0.0:8080` to reach it from other machines) and starts one worker per CPU thread;
+`--workers=2` is plenty to try it out. Each request runs as under
 php-fpm: a fresh main script, its own superglobals, `header()` and `echo` for the response. A
 WordPress site runs this way unchanged.
 
