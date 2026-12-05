@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5', '8.6']
+    name: PHP ${{ matrix.php }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pcntl, posix, sockets
+          coverage: none
+      - run: composer install --no-interaction --no-progress
+      # the released extensions, as a project gets them on first start (charm/composer-pie)
+      - name: Install ext-phasync and ext-swerve
+        run: |
+          vendor/bin/pie install phasync/ext-phasync
+          vendor/bin/pie install phasync/ext-swerve
+          echo "PHASYNC_EXT_SO=$(find "$PWD/vendor/php-ext" -name phasync.so | head -1)" >> "$GITHUB_ENV"
+          echo "SWERVE_EXT_SO=$(find "$PWD/vendor/php-ext" -name swerve.so | head -1)" >> "$GITHUB_ENV"
+      - run: vendor/bin/pest --colors=never
