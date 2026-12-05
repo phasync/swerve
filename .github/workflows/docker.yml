@@ -83,9 +83,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
-          passed() {  # run id: every job but this one reached its "Passed" step
+          passed() {  # run id: every job but this one passed (and reached its "Passed" step, if it has one)
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name != "verdict") | [.steps[] | select(.name == "Passed" and .conclusion == "success")] | length > 0] | all' | grep -qx true
+              --jq '[.jobs[] | select(.name != "verdict") | (.conclusion == "success" or .conclusion == "skipped") and ([.steps[] | select(.name == "Passed" and .conclusion != "success")] | length == 0)] | all' | grep -qx true
           }
           passed "$GITHUB_RUN_ID" && exit 0
           wf=$(basename "${WORKFLOW_REF%@*}")
