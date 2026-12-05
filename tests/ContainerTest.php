@@ -46,7 +46,8 @@ test('a worker that dies holding a slot gives it back', function () {
         }
         posix_kill((int) $m[1], SIGKILL);
         $start = microtime(true);
-        expect(probe($addr, '/take', 5.0))->toMatch('/^\d+ /');
+        $took = probe($addr, '/take', 5.0);
+        expect($took)->toBeString('no answer to /take in 5 s; the log: ' . file_get_contents($log))->toMatch('/^\d+ /');
         expect(microtime(true) - $start)->toBeLessThan(3.0);
     } finally {
         native_stop($process);
