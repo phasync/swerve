@@ -53,3 +53,30 @@ test('a worker that dies holding a slot gives it back', function () {
         native_stop($process);
     }
 });
+
+test('a connection sent to a worker that dies before it takes it goes to another worker', function () {
+    // Regression: the master let go of a connection as it sent it, so one sent to a worker that
+    // died before reading it (a crash, a kill) was lost with it: here the only worker is stopped,
+    // gets the request, and is killed. It now keeps the connection until the worker says it took it.
+    [$process, $addr, $log] = swerve_start(workers: 1, fixture: 'container.php');
+    try {
+        $probe = native_connect($addr);
+        fwrite($probe, "GET /take HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n");
+        $response = native_read_response($probe);
+        preg_match('/^(\d+) /', $response['body'] ?? '', $m);
+        expect($m[1] ?? null)->not->toBeNull((string) file_get_contents($log));
+        $pid = (int) $m[1];
+        posix_kill($pid, SIGSTOP);
+        $request = native_connect($addr);
+        stream_set_timeout($request, 15);
+        fwrite($request, "GET /take HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n");
+        usleep(500000); // the master sends it to the stopped worker, the one that asked
+        posix_kill($pid, SIGKILL);
+        $response = native_read_response($request);
+        expect($response['status'] ?? null)->toBe(200, (string) file_get_contents($log))
+            ->and((int) $response['body'])->not->toBe($pid);
+        expect(file_get_contents($log))->toContain('A worker ended before it took 1 connection(s) sent to it');
+    } finally {
+        native_stop($process);
+    }
+});

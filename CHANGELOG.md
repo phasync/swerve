@@ -21,6 +21,7 @@
 - Docs: the official images need `git` and `unzip` before `composer require`; the first `swerve.php` in Getting started serves no directory (`accept(null, ...)`: `public/` did not exist in a new project); composer-pie's change to `composer.json` is said up front.
 - On PHP before 8.3.36, 8.4.27 or 8.5.12 swerve notes as it starts that PHP can leave state behind after a memory-exhaustion error (a worker's next requests may skip their shutdown functions); Getting started recommends those patch releases.
 - A Container slot held by a worker that died is announced as given back when the master reaps the worker: a worker already waiting for it waited until another slot came back.
+- A connection the master sent to a worker that died before taking it (a crash, an OOM kill, `kill -9`) goes to another worker: the master keeps it until the worker acknowledges it. It was lost: the client saw the connection close without a response, for every connection sent to a stuck or dying worker that had asked for more. ContainerTest's 'a worker that dies holding a slot' hit it about once in four CI runs.
 
 ## 0.3.0 (2026-11-29)
 
