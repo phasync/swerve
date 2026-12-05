@@ -4,7 +4,7 @@ An application that runs under php-fpm behind nginx runs under swerve as it is: 
 change to its code. Point swerve at the directory nginx would serve:
 
 ```bash
-composer require phasync/swerve:^0.2
+composer require phasync/swerve
 vendor/bin/swerve -S public --http=0.0.0.0:8080
 ```
 
