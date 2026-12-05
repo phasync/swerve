@@ -83,6 +83,16 @@ final class Lot
     /** @var \WeakMap<\Socket, true> the workers that said hello once */
     private \WeakMap $greeted;
 
+    /**
+     * @var \WeakMap<\Socket, \SplQueue<array{resource, string}>> connections sent to a worker that
+     * has not taken them yet ('A'), with what was read of them: should the worker die first (a
+     * crash, a kill), they go to another one instead of with it
+     */
+    private \WeakMap $handed;
+
+    /** The connections in $handed, which hold a descriptor here too. */
+    private int $inFlight = 0;
+
     /** @var array<int, \Socket> each worker's socket, by the resource id of the channel serve() was given */
     private array $sockets = [];
 
@@ -105,6 +115,7 @@ final class Lot
         $this->onReady   = new \WeakMap();
         $this->onFailedStart = new \WeakMap();
         $this->greeted       = new \WeakMap();
+        $this->handed        = new \WeakMap();
         $this->room      = new \stdClass();
         $this->max       = self::connectionLimit();
         \stream_set_blocking($listener, false);
@@ -155,7 +166,7 @@ final class Lot
      */
     private function makeRoom(): bool
     {
-        if (\count($this->waiting) + $this->ready->count() < $this->max) {
+        if (\count($this->waiting) + $this->ready->count() + $this->inFlight < $this->max) {
             return true;
         }
         $id = \array_key_first($this->waiting);
@@ -225,6 +236,7 @@ final class Lot
     public function serve($channel, ?\Closure $onReady = null, ?\Closure $onFailedStart = null): void
     {
         $socket                           = \socket_import_stream($channel);
+        $master                           = \posix_getpid();
         $this->sockets[(int) $channel]    = $socket;
         $this->onReady[$socket]           = $onReady ?? static function (): void {};
         if (null !== $onFailedStart) {
@@ -239,13 +251,28 @@ final class Lot
                     'P'     => $this->ready(\socket_export_stream($conn), \substr($type, 1)),
                     'B'     => phasync::go(fn () => $this->wait(\socket_export_stream($conn), self::KEPT_ALIVE_TIMEOUT)),
                     'H'     => $this->hello($socket),
+                    'A'     => $this->taken($socket),
                     'U'     => $this->upgrading[$socket] = true,
                     default => throw new \UnexpectedValueException("A worker sent '$type[0]'"),
                 };
             }
         } finally {
-            unset($this->sockets[(int) $channel]);
-            $this->withdraw($socket);
+            // Not in a worker forked from the master, whose copy of this coroutine is destroyed
+            // as it exits: the master's connections are not its to hand on
+            if (\posix_getpid() === $master) {
+                unset($this->sockets[(int) $channel]);
+                $this->withdraw($socket);
+                // Sent, but the worker died before it took them: another worker serves them
+                $lost = $this->handed[$socket] ?? new \SplQueue();
+                unset($this->handed[$socket]);
+                $this->inFlight -= \count($lost);
+                if (!$lost->isEmpty() && !$this->closed) {
+                    $this->logger->notice('A worker ended before it took {n} connection(s) sent to it: they go to another', ['n' => \count($lost)]);
+                }
+                foreach ($lost as [$conn, $read]) {
+                    $this->closed ? \fclose($conn) : $this->ready($conn, $read);
+                }
+            }
         }
     }
 
@@ -379,7 +406,8 @@ final class Lot
     private function give(\Socket $worker, $conn): void
     {
         try {
-            LotClient::send($worker, 'C' . ($this->read[(int) $conn] ?? ''), $conn);
+            $read = $this->read[(int) $conn] ?? '';
+            LotClient::send($worker, "C$read", $conn);
         } catch (\RuntimeException $e) {
             // The worker is gone: the connection waits for the next one
             $this->logger->warning('Handing a connection to a worker failed: {error}', ['error' => $e->getMessage()]);
@@ -389,6 +417,16 @@ final class Lot
             return;
         }
         unset($this->read[(int) $conn]);
+        // Kept open until the worker says it took it: one that dies first never had it
+        ($this->handed[$worker] ??= new \SplQueue())->enqueue([$conn, $read]);
+        ++$this->inFlight;
+    }
+
+    /** The worker took the oldest connection sent to it ('A'): it holds it now. */
+    private function taken(\Socket $worker): void
+    {
+        [$conn] = $this->handed[$worker]->dequeue();
+        --$this->inFlight;
         \fclose($conn);
         phasync::raiseFlag($this->room);
     }

@@ -31,6 +31,8 @@ use Swerve\Util\ObjectPoolTrait;
  * - worker 'N': next, please. The master answers 'C' with a connection that has a request
  *   waiting, as soon as it has one; or 'S' (the server shuts down) or 'L' (a reload replaces
  *   this worker): the worker stops, see {@see LotClient::stop()}.
+ * - worker 'A': the oldest 'C' not answered yet is taken. Until then the master keeps the
+ *   connection too, and hands it to another worker if this one dies first.
  * - worker 'R' + connection: back, kept alive, with its next request waiting.
  * - worker 'P' + the bytes read of its next request + connection: back, its next request read
  *   here already (pipelined): the master gives the bytes along with it, after its 'C'.
@@ -168,6 +170,7 @@ final class LotClient
         while (!\in_array([$type, $conn] = $this->receiveOrFail(), [['h', null], ['s', null]], true)) {
             if ('C' === $type[0]) {
                 $this->stash[] = [\socket_export_stream($conn), \substr($type, 1)];
+                self::send($this->socket, 'A');
             }
         }
         if ('s' === $type) {
@@ -518,6 +521,7 @@ final class LotClient
                     throw new \UnexpectedValueException("The master answered '$type[0]' to a worker's ask");
                 }
                 $this->stash[] = [\socket_export_stream($conn), \substr($type, 1)];
+                self::send($this->socket, 'A'); // taken: the master lets go of it
                 phasync::raiseFlag($this);
             }
         } finally {
