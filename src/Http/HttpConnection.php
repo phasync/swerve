@@ -159,7 +159,7 @@ final class HttpConnection
     private float $bodyAllowance = 0.0;
 
     /** Request-body reads in a row that got all they asked for, see readBody(). */
-    private int $fullReads = 0;
+    private int $bodyReads = 0;
 
     /** See current(). */
     private ?HttpClientRequest $current = null;
@@ -455,8 +455,9 @@ final class HttpConnection
      * application asks for, one read takes what the body offers, but never more than the
      * caller says is the body's, so nothing beyond it is read ahead.
      *
-     * Only BURST reads in a row that got all they asked for are made without a pause, though:
-     * a fast client would otherwise have the worker to itself until its body ends.
+     * Only BURST reads in a row are made without a pause, though: a fast client would otherwise
+     * have the worker to itself until its body ends. (Counting only reads that got all they asked
+     * for let a kernel that hands out less per read, as on CI runners, skip every pause.)
      *
      * @param ?float $timeout seconds to wait for the client; null: its allowance (see BODY_TIMEOUT)
      *
@@ -467,11 +468,11 @@ final class HttpConnection
         $have = \strlen($this->buffer) - $this->offset;
         if (0 === $have) {
             $size = \min($readable, self::READ_SIZE);
-            if (0 !== $this->fullReads && 0 === $this->fullReads % self::BURST) {
+            if (0 !== $this->bodyReads && 0 === $this->bodyReads % self::BURST) {
                 phasync::sleep();
             }
             $chunk           = $this->receiveBody($size, $timeout);
-            $this->fullReads = \strlen($chunk) === $size ? $this->fullReads + 1 : 0;
+            ++$this->bodyReads;
             if (\strlen($chunk) <= $max) {
                 return $chunk;
             }
@@ -665,7 +666,7 @@ final class HttpConnection
         }
         $this->reclaimable   = 0;
         $this->bodyAllowance = self::BODY_TIMEOUT;
-        $this->fullReads     = 0;
+        $this->bodyReads     = 0;
         $head                = \substr($this->buffer, $this->offset, $end - $this->offset);
         $this->offset        = $end + 4;
         if ($this->offset === \strlen($this->buffer)) {

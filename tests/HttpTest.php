@@ -950,10 +950,12 @@ test('a request body the kernel already holds is read without an event-loop wait
     $handler = function (ClientRequest $r) use (&$ticks) {
         $start = $ticks;
         $size  = 0;
+        $reads = 0;
         while ('' !== ($piece = $r->read(65536))) {
             $size += strlen($piece);
+            ++$reads;
         }
-        $body = "$size " . ($ticks - $start);
+        $body = "$size " . ($ticks - $start) . " $reads";
         $r->sendResponseHeaders(200, ['Content-Length' => (string) strlen($body)]);
         $r->write($body);
     };
@@ -981,10 +983,12 @@ test('a request body the kernel already holds is read without an event-loop wait
 
         return substr($received, strpos($received, "\r\n\r\n") + 4);
     });
-    [$size, $ticks] = explode(' ', $body);
+    [$size, $ticks, $reads] = explode(' ', $body);
 
     expect((int) $size)->toBe(1048576);
-    expect((int) $ticks)->toBeGreaterThanOrEqual(1)->toBeLessThan(8); // 16 reads of 64 KiB
+    // 16 reads of 64 KiB here; a runner whose kernel hands out less per read makes more, each
+    // finding data at once: the worker yields all the same (it did not when no read was full)
+    expect((int) $ticks)->toBeGreaterThanOrEqual(1)->toBeLessThan((int) $reads);
 });
 
 test('a HEAD response to a request whose unread body is too large to skip says Connection: close', function () {

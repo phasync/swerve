@@ -380,7 +380,8 @@ test('memcached: a PHP memcached client', function () {
         expect($m->add('user:1', 'x'))->toBeFalse();
         $m->set('n', 1);
         expect($m->increment('n', 4))->toBe(5);
-        $m->get('user:1', null, $token);
+        // ext-memcached 3 hands out the CAS token with GET_EXTENDED (2.x took it by reference)
+        $token = $m->get('user:1', null, Memcached::GET_EXTENDED)['cas'];
         expect($m->cas($token, 'user:1', 'new'))->toBeTrue();
         expect($m->cas($token, 'user:1', 'newer'))->toBeFalse();
         expect($m->delete('user:1'))->toBeTrue();
