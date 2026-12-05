@@ -29,10 +29,11 @@ function parity_start(string $mode): array
     }
     // The cache needs APCu for the CLI, which swerve sets for its workers: docs/embedding.md
     $process = proc_open(
-        [PHP_BINARY, ...ext_flags(), '-d', 'apc.enable_cli=1', __DIR__ . '/Fixtures/parity/server.php'],
+        ['setsid', PHP_BINARY, ...ext_flags(), '-d', 'apc.enable_cli=1', __DIR__ . '/Fixtures/parity/server.php'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
     );
+    track_group($process);
     $addr = trim((string) fgets($pipes[1]));
     if ('' === $addr) {
         throw new RuntimeException('The Swerve\Server fixture did not start');

@@ -15,7 +15,7 @@ function accept_start(string $fixture, int $workers = 2, array $env = [], array 
         __DIR__ . '/Fixtures/accept',
         $env ? $env + getenv() : null,
     );
-    $GLOBALS['swerve_groups'][] = proc_get_status($process)['pid'];
+    track_group($process);
     $deadline                   = microtime(true) + 10;
     while (null === probe($addr, '/hello')) {
         if (microtime(true) > $deadline || !proc_get_status($process)['running']) {

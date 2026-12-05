@@ -8,10 +8,11 @@
 function server_start(): array
 {
     $process = proc_open(
-        [PHP_BINARY, ...ext_flags(), __DIR__ . '/Fixtures/server/servers.php'],
+        ['setsid', PHP_BINARY, ...ext_flags(), __DIR__ . '/Fixtures/server/servers.php'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
         $pipes,
     );
+    track_group($process);
     $line = fgets($pipes[1]);
     if (false === $line) {
         throw new RuntimeException('The server fixture printed no addresses');

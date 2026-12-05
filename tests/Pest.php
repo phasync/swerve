@@ -61,7 +61,25 @@ uses()->afterEach(function () {
         exec('rm -rf ' . escapeshellarg($path));
     }
     $GLOBALS['swerve_groups'] = $GLOBALS['swerve_temp'] = [];
+    file_put_contents($GLOBALS['swerve_reaper_list'], '');
 })->in(__DIR__);
+
+/*
+ * When the test run ends without afterEach (killed, timed out, Ctrl+C), the reaper kills the groups
+ * still listed: its stdin is a pipe only this process holds, so it sees EOF when this process exits.
+ */
+$GLOBALS['swerve_reaper_list'] = tempnam(sys_get_temp_dir(), 'swerve-test-groups-');
+$GLOBALS['swerve_reaper']      = proc_open(['setsid', PHP_BINARY, __DIR__ . '/Fixtures/reaper.php', $GLOBALS['swerve_reaper_list']], [0 => ['pipe', 'r']], $GLOBALS['swerve_reaper_pipes']);
+
+/** A process started with setsid: its group is killed after the test, or by the reaper. */
+function track_group($process)
+{
+    $pid                        = proc_get_status($process)['pid'];
+    $GLOBALS['swerve_groups'][] = $pid;
+    file_put_contents($GLOBALS['swerve_reaper_list'], "$pid\n", FILE_APPEND);
+
+    return $process;
+}
 
 /**
  * A new temporary file (or with $dir, directory), removed after the test.
@@ -132,9 +150,7 @@ function swerve_spawn(array $args, ?string $fixture, array $php = [], array $env
         $cwd,
         $env + getenv(),
     );
-    $GLOBALS['swerve_groups'][] = proc_get_status($process)['pid'];
-
-    return $process;
+    return track_group($process);
 }
 
 function free_address(): string
