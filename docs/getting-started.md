@@ -8,14 +8,17 @@ it, and only `Swerve::cache()`, limits in the container and publish/subscribe ne
 when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
 
 ```bash
-# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in
+# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in. git and unzip:
+# Composer and PIE need them to download and unpack packages
+apt-get update && apt-get install -y git unzip
 docker-php-ext-install pcntl sockets
 pecl install apcu && docker-php-ext-enable apcu          # optional
 
 # Official Docker image php:8.6-cli: no pecl, and APCu 5.1.28 does not build on PHP 8.6
 # (krakjoe/apcu#634, release pending); its master branch does:
+apt-get update && apt-get install -y git unzip
 docker-php-ext-install pcntl sockets
-apt-get update && apt-get install -y git && docker-php-source extract \
+docker-php-source extract \
   && git clone --depth 1 https://github.com/krakjoe/apcu /usr/src/php/ext/apcu \
   && docker-php-ext-install apcu                         # optional
 
@@ -26,7 +29,9 @@ apt install php8.3-cli php8.3-apcu
 Swerve runs on two PHP extensions of its own, ext-phasync (the event loop) and ext-swerve (request
 lifecycles), and installs them into the project the first time it starts, as prebuilt binaries
 (through [charm/composer-pie](https://github.com/charm-php/composer-pie)), then runs on
-`vendor/bin/php`: the same PHP, with the project's extensions loaded. To install them yourself,
+`vendor/bin/php`: the same PHP, with the project's extensions loaded. composer-pie records them in
+`composer.json` (`config.platform`, so Composer accepts packages that require them) and refreshes
+`composer.lock`'s hash: commit both. To install them yourself,
 `vendor/bin/pie install phasync/ext-phasync` and `vendor/bin/pie install phasync/ext-swerve`, or
 system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-phasync` and
 `pie install phasync/ext-swerve`.
@@ -35,7 +40,7 @@ system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-pha
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve init     # for a new project
+vendor/bin/swerve init     # for a new project (next release; see below)
 ```
 
 `swerve init` (new in the next release: with 0.3.0, write `swerve.php` as below) writes a project
@@ -70,12 +75,15 @@ for the rest.
 
 use Swerve\Swerve;
 
-while (Swerve::accept('public/', function () {
+while (Swerve::accept(null, function () {
     header('Content-Type: text/plain');
     echo 'Hello, ', $_GET['name'] ?? 'World', "\n";
 })) {
 }
 ```
+
+With a `public/` directory (`mkdir public`), `Swerve::accept('public/', ...)` serves its files as
+they are and calls the handler for the rest.
 
 Each call takes one request and serves it in a coroutine of its own, so the loop serves every
 request as it comes, many at once. Code before the loop (creating the app, reading configuration)

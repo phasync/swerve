@@ -17,6 +17,8 @@
 - An application that fails as it starts prints its error once: one worker starts first, the others once it has asked for a request, and a worker's `display_errors` is off until then when its errors go to the log (stderr) anyway. The master says `Worker 0 failed to start: ...; no worker has started: stopping`, not `exited (exit 0)`.
 - A first start that cannot install the extensions prints one line with the cause and its fix (unzip; a GitHub token; composer-pie's message) and the path of PIE's full output (`vendor/php-ext/install-ext-<name>.log`), not PIE's usage text.
 - `swerve init`'s Dockerfile takes a GitHub token as a BuildKit build secret (`docker build --secret id=github_token,env=GITHUB_TOKEN`), which stays out of the image, for a build behind GitHub's API limit; its README says how, and suggests `--workers=2` for a first try, as `init`'s output does. A comment says the php:8.6 images have no pecl for APCu.
+- A mistake on the command line (`swerve frobnicate`, an unknown option) is reported before the first start installs the extensions, not after.
+- Docs: the official images need `git` and `unzip` before `composer require`; the first `swerve.php` in Getting started serves no directory (`accept(null, ...)`: `public/` did not exist in a new project); composer-pie's change to `composer.json` is said up front.
 
 ## 0.3.0 (2026-11-29)
 

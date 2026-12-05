@@ -56,14 +56,17 @@ it, and only `Swerve::cache()`, limits in the container and publish/subscribe ne
 when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
 
 ```bash
-# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in
+# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in. git and unzip:
+# Composer and PIE need them to download and unpack packages
+apt-get update && apt-get install -y git unzip
 docker-php-ext-install pcntl sockets
 pecl install apcu && docker-php-ext-enable apcu          # optional
 
 # Official Docker image php:8.6-cli: no pecl, and APCu 5.1.28 does not build on PHP 8.6
 # (krakjoe/apcu#634, release pending); its master branch does:
+apt-get update && apt-get install -y git unzip
 docker-php-ext-install pcntl sockets
-apt-get update && apt-get install -y git && docker-php-source extract \
+docker-php-source extract \
   && git clone --depth 1 https://github.com/krakjoe/apcu /usr/src/php/ext/apcu \
   && docker-php-ext-install apcu                         # optional
 

@@ -31,11 +31,29 @@ it('prints one line with the fix and the log path, not PIE\'s usage text, when t
     file_put_contents("$bin/pie", "#!/bin/sh\ncat " . escapeshellarg(__DIR__ . '/Fixtures/pie/unzip.txt') . "\nexit 1\n");
     chmod("$bin/php", 0755);
     chmod("$bin/pie", 0755);
-    $process = proc_open([PHP_BINARY, '-n', __DIR__ . '/../bin/swerve.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, temp_path(true), ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
+    $app = temp_path(true);
+    file_put_contents("$app/swerve.php", "<?php\n");
+    $process = proc_open([PHP_BINARY, '-n', __DIR__ . '/../bin/swerve.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $app, ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
     $output  = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     expect(proc_close($process))->toBe(1)
         ->and($output)->toContain('swerve: installing ext-phasync failed. PIE cannot unpack the binary')
         ->and($output)->toContain("PIE's full output: ")
         ->and($output)->not->toContain('install [-j|');
+});
+
+it('says a mistake on the command line before it installs the extensions', function () {
+    // Regression (blind test 3A): `swerve frobnicate` ran `vendor/bin/pie install` first
+    $bin = temp_path(true);
+    file_put_contents("$bin/php", "#!/bin/sh\nexit 0\n");
+    file_put_contents("$bin/pie", "#!/bin/sh\necho PIE RAN\nexit 1\n");
+    chmod("$bin/php", 0755);
+    chmod("$bin/pie", 0755);
+    $process = proc_open([PHP_BINARY, '-n', __DIR__ . '/../bin/swerve.php', 'frobnicate'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, temp_path(true), ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
+    $output  = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    expect(proc_close($process))->toBe(1)
+        ->and($output)->toStartWith('swerve: frobnicate not found')
+        ->and($output)->not->toContain('PIE RAN')
+        ->and($output)->not->toContain('installing');
 });

@@ -39,59 +39,6 @@ if ('init' === ($argv[1] ?? null)) {
             $flags[] = $cmd[++$i];
         }
     }
-    // swerve runs on ext-phasync (the event loop) and ext-swerve (request lifecycles)
-    $needs  = ['phasync' => '2.1.0', 'swerve' => '0.1.0'];
-    $absent = $old = [];
-    foreach ($needs as $name => $min) {
-        $version = \phpversion($name);
-        if (false === $version) {
-            $absent[] = $name;
-        } elseif (\version_compare($version, $min, '<')) {
-            $old[] = "the $name extension $version is loaded, swerve needs $min or later: `vendor/bin/pie install phasync/ext-$name` (or `pie install` system-wide) updates it";
-        }
-    }
-    if ($old) {
-        \fwrite(\STDERR, 'swerve: ' . \implode("\nswerve: ", $old) . "\n");
-        exit(1);
-    }
-    if ($absent) {
-        $bin = $GLOBALS['_composer_bin_dir'] ?? \getenv('COMPOSER_RUNTIME_BIN_DIR') ?: \dirname($autoload) . '/bin';
-        $php = "$bin/php";
-        $pie = "$bin/pie";
-        if (!\getenv('SWERVE_STARTED_OVER') && \is_executable($php) && \is_executable($pie)) {
-            // Plain PHP (vendor/bin/swerve's shebang): install the extensions into the project, then
-            // start over through charm/composer-pie's vendor/bin/php, which loads them
-            $installed = \explode('|', (string) \shell_exec(\escapeshellarg($php) . ' -r \'echo phpversion("phasync"), "|", phpversion("swerve");\' 2>/dev/null'));
-            foreach ($absent as $name) {
-                if (!($installed[(int) ('swerve' === $name)] ?? '')) {
-                    \fwrite(\STDERR, "swerve: the $name extension is not installed in this project: running `vendor/bin/pie install phasync/ext-$name`\n");
-                    // PIE's whole output goes to a log: on failure it ends in PIE's usage text, and
-                    // what to do is one line, below. Not interactive: composer-pie says what it would ask.
-                    $log = \dirname($autoload) . "/php-ext/install-ext-$name.log";
-                    \is_dir(\dirname($log)) || @\mkdir(\dirname($log), 0o777, true);
-                    $process = \proc_open([$pie, 'install', "phasync/ext-$name"], [['file', '/dev/null', 'r'], ['file', $log, 'w'], ['redirect', 1]], $pipes);
-                    $code    = false === $process ? 1 : \proc_close($process);
-                    if (0 !== $code) {
-                        $output = (string) @\file_get_contents($log);
-                        \fwrite(\STDERR, "swerve: installing ext-$name failed. " . (ExtInstall::explain($output) ?? 'PIE says why in the log below.')
-                            . "\n  PIE's full output: $log\n  More: " . ExtInstall::TROUBLESHOOTING . "\n");
-                        exit(1);
-                    }
-                    \preg_match('/installed (\S+) \(([^)]*)\)/', (string) @\file_get_contents($log), $m);
-                    \fwrite(\STDERR, 'swerve: installed ' . ($m[1] ?? "phasync/ext-$name") . (isset($m[2]) ? " ($m[2])" : '') . "\n");
-                }
-            }
-            \putenv('SWERVE_STARTED_OVER=1');
-            \pcntl_exec($php, [...$flags, ...$argv]);
-            \fwrite(\STDERR, "swerve: could not start over through $php\n");
-            exit(1);
-        }
-        \fwrite(\STDERR, 'swerve: needs the ' . \implode(' and ', $absent) . ' extension' . (\count($absent) > 1 ? 's' : '') . ', which '
-            . (\getenv('SWERVE_STARTED_OVER') ? 'the project\'s PHP still lacks' : 'this PHP lacks')
-            . ". Install: `vendor/bin/pie install phasync/ext-swerve` (and phasync/ext-phasync) in your project, or system-wide with `pie install`.\n");
-        exit(1);
-    }
-    \putenv('SWERVE_STARTED_OVER');
     $http    = '127.0.0.1:8080';
     $workers = System::getCPUCount();
     $log     = null;
@@ -152,6 +99,60 @@ if ('init' === ($argv[1] ?? null)) {
         }
         $workDir = \dirname($appFile);
     }
+    // Only now the extensions, so a mistake on the command line is said before they are installed.
+    // swerve runs on ext-phasync (the event loop) and ext-swerve (request lifecycles)
+    $needs  = ['phasync' => '2.1.0', 'swerve' => '0.1.0'];
+    $absent = $old = [];
+    foreach ($needs as $name => $min) {
+        $version = \phpversion($name);
+        if (false === $version) {
+            $absent[] = $name;
+        } elseif (\version_compare($version, $min, '<')) {
+            $old[] = "the $name extension $version is loaded, swerve needs $min or later: `vendor/bin/pie install phasync/ext-$name` (or `pie install` system-wide) updates it";
+        }
+    }
+    if ($old) {
+        \fwrite(\STDERR, 'swerve: ' . \implode("\nswerve: ", $old) . "\n");
+        exit(1);
+    }
+    if ($absent) {
+        $bin = $GLOBALS['_composer_bin_dir'] ?? \getenv('COMPOSER_RUNTIME_BIN_DIR') ?: \dirname($autoload) . '/bin';
+        $php = "$bin/php";
+        $pie = "$bin/pie";
+        if (!\getenv('SWERVE_STARTED_OVER') && \is_executable($php) && \is_executable($pie)) {
+            // Plain PHP (vendor/bin/swerve's shebang): install the extensions into the project, then
+            // start over through charm/composer-pie's vendor/bin/php, which loads them
+            $installed = \explode('|', (string) \shell_exec(\escapeshellarg($php) . ' -r \'echo phpversion("phasync"), "|", phpversion("swerve");\' 2>/dev/null'));
+            foreach ($absent as $name) {
+                if (!($installed[(int) ('swerve' === $name)] ?? '')) {
+                    \fwrite(\STDERR, "swerve: the $name extension is not installed in this project: running `vendor/bin/pie install phasync/ext-$name`\n");
+                    // PIE's whole output goes to a log: on failure it ends in PIE's usage text, and
+                    // what to do is one line, below. Not interactive: composer-pie says what it would ask.
+                    $log = \dirname($autoload) . "/php-ext/install-ext-$name.log";
+                    \is_dir(\dirname($log)) || @\mkdir(\dirname($log), 0o777, true);
+                    $process = \proc_open([$pie, 'install', "phasync/ext-$name"], [['file', '/dev/null', 'r'], ['file', $log, 'w'], ['redirect', 1]], $pipes);
+                    $code    = false === $process ? 1 : \proc_close($process);
+                    if (0 !== $code) {
+                        $output = (string) @\file_get_contents($log);
+                        \fwrite(\STDERR, "swerve: installing ext-$name failed. " . (ExtInstall::explain($output) ?? 'PIE says why in the log below.')
+                            . "\n  PIE's full output: $log\n  More: " . ExtInstall::TROUBLESHOOTING . "\n");
+                        exit(1);
+                    }
+                    \preg_match('/installed (\S+) \(([^)]*)\)/', (string) @\file_get_contents($log), $m);
+                    \fwrite(\STDERR, 'swerve: installed ' . ($m[1] ?? "phasync/ext-$name") . (isset($m[2]) ? " ($m[2])" : '') . "\n");
+                }
+            }
+            \putenv('SWERVE_STARTED_OVER=1');
+            \pcntl_exec($php, [...$flags, ...$argv]);
+            \fwrite(\STDERR, "swerve: could not start over through $php\n");
+            exit(1);
+        }
+        \fwrite(\STDERR, 'swerve: needs the ' . \implode(' and ', $absent) . ' extension' . (\count($absent) > 1 ? 's' : '') . ', which '
+            . (\getenv('SWERVE_STARTED_OVER') ? 'the project\'s PHP still lacks' : 'this PHP lacks')
+            . ". Install: `vendor/bin/pie install phasync/ext-swerve` (and phasync/ext-phasync) in your project, or system-wide with `pie install`.\n");
+        exit(1);
+    }
+    \putenv('SWERVE_STARTED_OVER');
     // The workers are forked from this process, so the settings PHP reads only as it starts are
     // this process's: it starts itself over with them, once. A long-running server, like Node.js:
     // php.ini's limits for shared hosting don't apply. Each worker may use a quarter of the memory,
