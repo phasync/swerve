@@ -4,6 +4,10 @@
 
 - On PHP 8.3 (and 8.4 before 8.4.24, 8.5 before 8.5.9) a WebSocket moved to a WebSocket worker never answered: `socket_sendmsg()` passed fd 0 instead of the connection for a `Socket` object in `SCM_RIGHTS` (php-src e463914), so the WebSocket worker got its own stdin. Connections now go between processes as streams. The PHP 8.3 CI job is blocking again.
 
+- An application that fails before its first `Swerve::accept()` no longer leaves a master that says `Listening` while its workers run the failing `swerve.php` again and again (run_next()) and connections hang: the worker is stopped with `Worker 0 failed to start: ...`, and while no worker has started yet, swerve stops with `no worker has started: stopping` and exit status 1. `Listening on ...` is said once the first worker asks for a request. After a worker has started, one that fails to start is replaced as before, a second later.
+- A coroutine of the master that fails (accepting, moving WebSockets, watching files, a worker's channel) is logged as critical and stops swerve with exit status 1, instead of failing silently until the master ends. A WebSocket worker whose coroutine that takes the WebSockets fails logs it and exits, and the master starts another.
+- README: the first hello world uses `accept(null, ...)` (the directory of static files must exist) and `use Swerve\Swerve;`. Troubleshooting covers a first start that GitHub's API rate limit keeps from installing the extensions, and an application that fails as it starts.
+
 ## 0.3.0 (2026-11-29)
 
 Needs phasync 2.1.0 with ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone. Both extensions have pre-built binaries for PHP 8.3 to 8.6, NTS and ZTS, on Linux (glibc, musl) and macOS.

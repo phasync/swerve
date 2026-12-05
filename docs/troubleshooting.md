@@ -2,6 +2,33 @@
 
 ## Common problems
 
+### The first start cannot install the extensions
+
+`swerve: installing ext-phasync failed`, after PIE's "Could not authenticate against github.com":
+PIE looks the binary up through GitHub's API, which allows 60 requests an hour per IP address
+without a token, and an office, CI or cloud address shares that with everyone behind it.
+charm/composer-pie releases after 0.1.1 then download the binary from the release's public URL, which
+that limit does not apply to. If that fails too, give PIE a GitHub token (any token, no scopes
+needed) and start again:
+
+```bash
+GITHUB_TOKEN=<token> vendor/bin/swerve
+# or once, for every project: composer config -g github-oauth.github.com <token>
+```
+
+Or install the extensions system-wide and leave the project out of it: `pie install
+phasync/ext-phasync` and `pie install phasync/ext-swerve` (with the same token, if need be).
+
+### No worker starts
+
+`Worker 0 failed to start: its swerve.php ended before it asked for a request`, then `no worker
+has started: stopping`, exit status 1. The application failed before its first `Swerve::accept()`,
+and the error above says how; often a static-files directory that does not exist (`accept('public/',
+...)` in a project without `public/`: pass `null` for none). Once a worker has started, one that
+fails later is replaced, and a reload onto code that fails leaves the old workers serving.
+
+### Other problems
+
 **Every request of a worker is slow, or stalls in bursts.** Something blocks the worker: a
 PostgreSQL query, phpredis, heavy computation. See
 [the rule](how-it-runs.md#the-rule-never-block-a-worker).

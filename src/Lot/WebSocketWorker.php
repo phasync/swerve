@@ -71,7 +71,17 @@ final class WebSocketWorker
         } catch (\Throwable $e) {
             self::broken("The WebSocket worker's bootstrap file $bootstrap failed: {exception}", $e, self::BOOTSTRAP_FAILED);
         }
-        $taking = phasync::go(static fn () => self::take($channel, $socket));
+        $taking = phasync::go(static function () use ($channel, $socket): void {
+            try {
+                self::take($channel, $socket);
+            } catch (phasync\CancelledException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                // phasync would report it only as this process ends, while the WebSockets moved
+                // here meanwhile wait for nobody
+                self::broken('The WebSocket worker stopped taking WebSockets: {exception}', $e);
+            }
+        });
         $control = \fopen('php://fd/' . self::CONTROL_FD, 'r+');
         $letter  = LotClient::receive($control, \socket_import_stream($control))[0] ?? 'S';
         phasync::cancel($taking);

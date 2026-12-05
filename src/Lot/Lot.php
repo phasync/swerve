@@ -77,6 +77,12 @@ final class Lot
     /** @var \WeakMap<\Socket, \Closure(): void> called at a worker's first ask, see onReady() */
     private \WeakMap $onReady;
 
+    /** @var \WeakMap<\Socket, \Closure(): void> called when a worker's lifecycle ends before its first ask, see serve() */
+    private \WeakMap $onFailedStart;
+
+    /** @var \WeakMap<\Socket, true> the workers that said hello once */
+    private \WeakMap $greeted;
+
     /** @var array<int, \Socket> each worker's socket, by the resource id of the channel serve() was given */
     private array $sockets = [];
 
@@ -97,6 +103,8 @@ final class Lot
         $this->upgrading = new \WeakMap();
         $this->stopping  = new \WeakMap();
         $this->onReady   = new \WeakMap();
+        $this->onFailedStart = new \WeakMap();
+        $this->greeted       = new \WeakMap();
         $this->room      = new \stdClass();
         $this->max       = self::connectionLimit();
         \stream_set_blocking($listener, false);
@@ -209,15 +217,18 @@ final class Lot
     /**
      * Serve one worker's channel (the master's end of its pair) until the worker exits.
      * $onReady is called when its application first asks for a connection: it has started.
+     * $onFailedStart when a lifecycle of it ends before that: the application fails as it starts
+     * (run_next() would run it again and again); the worker is told to stop.
      *
      * @param resource $channel
      */
-    public function serve($channel, ?\Closure $onReady = null): void
+    public function serve($channel, ?\Closure $onReady = null, ?\Closure $onFailedStart = null): void
     {
         $socket                           = \socket_import_stream($channel);
         $this->sockets[(int) $channel]    = $socket;
-        if (null !== $onReady) {
-            $this->onReady[$socket] = $onReady;
+        $this->onReady[$socket]           = $onReady ?? static function (): void {};
+        if (null !== $onFailedStart) {
+            $this->onFailedStart[$socket] = $onFailedStart;
         }
         try {
             while (null !== $msg = LotClient::receive($channel, $socket, LotClient::MAX_MOVE)) {
@@ -343,6 +354,11 @@ final class Lot
      */
     private function hello(\Socket $worker): void
     {
+        if (isset($this->greeted[$worker], $this->onReady[$worker]) && !isset($this->stopping[$worker])) {
+            $this->stopping[$worker] = 'S';
+            ($this->onFailedStart[$worker] ?? static function (): void {})();
+        }
+        $this->greeted[$worker] = true;
         $this->withdraw($worker);
         unset($this->upgrading[$worker]);
         LotClient::send($worker, isset($this->stopping[$worker]) || $this->closed ? 's' : 'h');

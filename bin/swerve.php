@@ -221,16 +221,21 @@ require $autoload;
         exit(1);
     }
 
-    // As `php -S` says where it serves: the bound address, so port 0 shows the port it got
-    $logger->notice(1 === $workers ? 'Listening on {url} (1 worker)' : "Listening on {url} ($workers workers)", [
-        'url' => isset($path) ? "unix:$path" : 'http://' . \stream_socket_get_name($listener, false),
-    ]);
-    $supervisor = new Supervisor(new Lot($listener, $logger), $logger, $workers, \dirname(__DIR__) . '/inc', $out, $workDir, $grace, $watch ? $workDir : null);
+    // As `php -S` says where it serves: the bound address, so port 0 shows the port it got. Said
+    // once the first worker asks for a request: before that, the application may still fail
+    $url        = isset($path) ? "unix:$path" : 'http://' . \stream_socket_get_name($listener, false);
+    $supervisor = new Supervisor(new Lot($listener, $logger), $logger, $workers, \dirname(__DIR__) . '/inc', $out, $workDir, $grace, $watch ? $workDir : null, static fn () => $logger->notice(
+        1 === $workers ? 'Listening on {url} (1 worker)' : "Listening on {url} ($workers workers)",
+        ['url' => $url],
+    ));
     try {
         phasync::run($supervisor->run(...));
     } finally {
         if (null !== $socket) {
             @\unlink($socket);
         }
+    }
+    if ($supervisor->failed) {
+        exit(1);
     }
 })($autoload, $argv);

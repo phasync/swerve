@@ -12,7 +12,8 @@ use Swerve\Util\SharedLog;
  * The master's processes: a worker in each slot, and WebSocket workers as they are needed, each
  * forked from the master (so they share its opcache and APCu memory) and run with run_next().
  * A worker that exits is replaced; one that fails within a second of its start is replaced a
- * second later, not in a tight loop.
+ * second later, not in a tight loop. Until a worker has asked for its first request, one that
+ * exits stops swerve ($failed): the application fails as it starts.
  *
  * Signals, after PM2 and Node's cluster:
  *
@@ -60,12 +61,18 @@ final class Supervisor
     private array $webSocketWorkers = [];
 
     /** @var array<string, float> when a WebSocket worker whose bootstrap file failed exited, by slot and file */
-    private array $failed = [];
+    private array $failedAt = [];
 
     /** @var array<int, true> every child process, by pid */
     private array $children = [];
 
     private bool $stopping = false;
+
+    /** Whether a worker has asked for a request yet: until one has, a worker that exits stops swerve. */
+    private bool $started = false;
+
+    /** Whether swerve stopped because no worker started, or the master failed: it exits with 1. */
+    public bool $failed = false;
 
     /** Raised as a child exits. */
     private object $exited;
@@ -82,6 +89,7 @@ final class Supervisor
         private readonly string $workDir,
         private readonly float $grace,
         private readonly ?string $watch,
+        private readonly ?\Closure $onStarted = null,
     ) {
         $this->exited = new \stdClass();
     }
@@ -89,22 +97,22 @@ final class Supervisor
     /** Run until stopped and every child is gone. */
     public function run(): void
     {
-        phasync::go($this->lot->run(...));
+        $this->go($this->lot->run(...));
         for ($n = 0; $n < $this->workers; ++$n) {
             $this->moves[$n] = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_SEQPACKET, 0);
-            phasync::service(fn () => $this->moved($n));
+            $this->go(fn () => $this->moved($n), service: true);
             $this->startWorker($n);
         }
         if (null !== $this->watch) {
-            phasync::service($this->watch(...));
+            $this->go($this->watch(...), service: true);
         }
-        phasync::service(function (): void {
+        $this->go(function (): void {
             while (true) {
                 phasync::signal(\SIGHUP);
                 $this->logger->notice('Reloading (SIGHUP)');
                 $this->reload();
             }
-        });
+        }, service: true);
         phasync::signal([\SIGTERM, \SIGINT]);
         $this->stop();
     }
@@ -167,15 +175,29 @@ final class Supervisor
         $this->slots[$n]      = $pid;
         $this->channels[$pid] = $master;
         $started              = \microtime(true);
-        phasync::go(function () use ($master, $onReady): void {
-            $this->lot->serve($master, $onReady); // until the worker is gone
+        $this->go(function () use ($master, $onReady, $n): void {
+            $this->lot->serve($master, function () use ($onReady): void {
+                if (!$this->started) {
+                    $this->started = true;
+                    null === $this->onStarted || ($this->onStarted)();
+                }
+                null === $onReady || $onReady();
+            }, fn () => $this->logger->error('Worker {n} failed to start: its swerve.php ended before it asked for a request (the error is above)', ['n' => $n])); // until the worker is gone
             \fclose($master);
         });
-        phasync::go(function () use ($n, $pid, $started): void {
+        $this->go(function () use ($n, $pid, $started): void {
             $status = $this->waitFor($pid);
             unset($this->channels[$pid]);
-            if ($this->stopping || $this->slots[$n] !== $pid) {
+            if ($this->stopping || $this->failed || $this->slots[$n] !== $pid) {
                 return; // stopped, or replaced by a reload
+            }
+            if (!$this->started) {
+                // An application that fails as it starts fails each time: not a server to leave running
+                $this->logger->critical('Worker {n} exited ({status}) and no worker has started: stopping', ['n' => $n, 'status' => $status]);
+                $this->failed = true;
+                \posix_kill(\posix_getpid(), \SIGTERM);
+
+                return;
             }
             $this->logger->warning('Worker {n} exited ({status}); starting another', ['n' => $n, 'status' => $status]);
             if (\microtime(true) - $started < 1) {
@@ -248,7 +270,7 @@ final class Supervisor
      */
     private function startWebSocketWorker(string $file, int $n)
     {
-        if (\microtime(true) - ($this->failed["$n:$file"] ?? 0) < 1) {
+        if (\microtime(true) - ($this->failedAt["$n:$file"] ?? 0) < 1) {
             return null;
         }
         [$to, $from]        = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_SEQPACKET, 0);
@@ -258,13 +280,13 @@ final class Supervisor
         \fclose($control);
         $this->tell($to, "B$file"); // its first packet: the file to load
         $this->webSocketWorkers[$file][$n] = [$to, $master];
-        phasync::go(function () use ($file, $n, $pid, $to, $master): void {
+        $this->go(function () use ($file, $n, $pid, $to, $master): void {
             $status = $this->waitFor($pid);
             if ($to === ($this->webSocketWorkers[$file][$n][0] ?? null)) {
                 unset($this->webSocketWorkers[$file][$n]);
                 $this->logger->warning('The WebSocket worker for {file} of slot {n} exited ({status})', ['file' => $file, 'n' => $n, 'status' => $status]);
                 if ('exit ' . WebSocketWorker::BOOTSTRAP_FAILED === $status) {
-                    $this->failed["$n:$file"] = \microtime(true);
+                    $this->failedAt["$n:$file"] = \microtime(true);
                 }
             }
             \fclose($to);
@@ -363,6 +385,27 @@ final class Supervisor
         $this->children[$pid] = true;
 
         return $pid;
+    }
+
+    /**
+     * A coroutine of the master. phasync would report its exception only as the master ends, which
+     * a broken master might never do: it is logged at once, and swerve stops.
+     */
+    private function go(\Closure $fn, bool $service = false): \Fiber
+    {
+        $guarded = function () use ($fn): void {
+            try {
+                $fn();
+            } catch (phasync\CancelledException $e) {
+                throw $e;
+            } catch (\Throwable $e) {
+                $this->logger->critical('swerve\'s master failed: {exception}', ['exception' => $e]);
+                $this->failed = true;
+                \posix_kill(\posix_getpid(), \SIGTERM);
+            }
+        };
+
+        return $service ? phasync::service($guarded) : phasync::go($guarded);
     }
 
     /** Wait for child $pid to exit: how it did. */

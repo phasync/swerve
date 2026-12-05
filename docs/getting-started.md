@@ -55,7 +55,8 @@ WordPress site runs this way unchanged.
 ## A first swerve.php
 
 For more than that, write a `swerve.php`. A worker runs it, and it takes requests with
-`Swerve::accept()`: the directory of static files, and the handler for the rest.
+`Swerve::accept()`: the directory of static files (it must exist; `null` for none), and the handler
+for the rest.
 
 ```php
 <?php // swerve.php

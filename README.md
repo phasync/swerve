@@ -6,8 +6,9 @@
 
 ```php
 <?php // swerve.php
+use Swerve\Swerve;
 
-while (Swerve\Swerve::accept('public/', function () {
+while (Swerve::accept(null, function () {   // null: no directory of static files
     echo "Hello, World\n";
 })) {
 }
@@ -76,7 +77,8 @@ lifecycles), and installs them into the project the first time it starts, as pre
 `vendor/bin/php`: the same PHP, with the project's extensions loaded. To install them yourself,
 `vendor/bin/pie install phasync/ext-phasync` and `vendor/bin/pie install phasync/ext-swerve`, or
 system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-phasync` and
-`pie install phasync/ext-swerve`.
+`pie install phasync/ext-swerve`. Behind a busy shared IP address, GitHub may refuse the
+anonymous download; see [Troubleshooting](docs/troubleshooting.md#the-first-start-cannot-install-the-extensions).
 
 ### Quick start
 
@@ -93,6 +95,9 @@ worker per CPU thread; `--workers=2` is plenty to try it out.
 `swerve.php` decides how many requests a worker serves at once:
 
 ```php
+<?php // swerve.php
+use Swerve\Swerve;
+
 // every request as it comes, concurrently, with the application kept loaded
 while (Swerve::accept('public/', $app->handle(...))) {
 }
@@ -111,7 +116,8 @@ Slim can also stay loaded between requests: see
 [Running an existing application](docs/applications.md#boot-once) and
 [`examples/frameworks`](examples/frameworks).
 
-The first argument is a directory of static files, answered without the application. The
+The first argument is a directory of static files, answered without the application (it must
+exist; `null` for none). The
 handler is a script's path (run as a fresh main script, its PHP files too), a closure without
 parameters (superglobals in, `header()` and `echo` out), or a closure taking a PSR-7
 `ServerRequestInterface` and returning a `ResponseInterface`. [Getting started](docs/getting-started.md)

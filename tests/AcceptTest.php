@@ -51,6 +51,29 @@ it('says where it listens as it starts, as php -S does', function () {
     expect(file_get_contents($log))->toContain("Listening on http://$addr (1 worker)");
 });
 
+it('stops with exit status 1 and says why when no worker starts, instead of claiming to listen', function () {
+    $addr    = free_address();
+    $log     = temp_path();
+    $process = proc_open(
+        ['setsid', PHP_BINARY, ...ext_flags(), __DIR__ . '/../bin/swerve.php', "--http=$addr", '--workers=2', "--log=$log", __DIR__ . '/Fixtures/accept/boot-fails.php'],
+        [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],
+        $pipes,
+        __DIR__ . '/Fixtures/accept',
+    );
+    track_group($process);
+    $deadline = microtime(true) + 10;
+    while (($status = proc_get_status($process))['running'] && microtime(true) < $deadline) {
+        usleep(20000);
+    }
+    $output = file_get_contents($log);
+    expect($status['running'])->toBeFalse($output)
+        ->and($status['exitcode'])->toBe(1)
+        ->and($output)->toContain('is not a directory')
+        ->and($output)->toContain('failed to start: its swerve.php ended before it asked for a request')
+        ->and($output)->toContain('no worker has started: stopping')
+        ->and($output)->not->toContain('Listening on');
+});
+
 it('keeps a connection alive across requests, each handed to whichever worker is free', function () {
     [, $addr] = accept_start('hello.php', 2);
     $conn     = native_connect($addr);
