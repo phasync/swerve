@@ -2,7 +2,8 @@ name: swerve init Docker image
 
 # Builds the Dockerfile `swerve init` writes, with BuildKit and a GitHub token as a build secret,
 # runs the image and requests a page. Separate from CI (slow, and it downloads from the network):
-# when inc/init.php changes, weekly, and by hand. Only the downloads are retried.
+# when inc/init.php changes, weekly, and by hand. Only the downloads are retried; a scheduled run
+# reports a problem once (the verdict job).
 on:
   push:
     branches: [main]
@@ -19,13 +20,15 @@ permissions:
 jobs:
   image:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'schedule' }}
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           coverage: none
-      - run: composer install --no-interaction --no-progress
+      - name: composer install (retried)
+        run: for i in 1 2 3; do composer install --no-interaction --no-progress && break; [ $i = 3 ] && exit 1; sleep 30; done
       - name: A new project, and this commit's swerve init
         env:
           COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
@@ -63,3 +66,33 @@ jobs:
           docker logs app
           echo "$out"
           echo "$out" | grep -q 'Hello, CI'
+      - name: Passed
+        run: 'true'
+
+  # A scheduled run reports a problem once: its jobs do not fail the run (continue-on-error on
+  # schedule), and this fails only when they did not all pass and the last scheduled run's did.
+  # Every checked job ends with a step named "Passed", which runs only when all before it passed.
+  verdict:
+    if: always() && github.event_name == 'schedule'
+    needs: [image]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          passed() {  # run id: every job but this one reached its "Passed" step
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name != "verdict") | [.steps[] | select(.name == "Passed" and .conclusion == "success")] | length > 0] | all' | grep -qx true
+          }
+          passed "$GITHUB_RUN_ID" && exit 0
+          wf=$(basename "${WORKFLOW_REF%@*}")
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?event=schedule&status=completed&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$prev" ] && ! passed "$prev"; then
+            echo "::warning::Still failing, as the last scheduled run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$prev) did, which reported it."
+            exit 0
+          fi
+          echo "::error::A job of this run failed (above). Later scheduled runs stay quiet while it keeps failing."
+          exit 1

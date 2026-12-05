@@ -20,12 +20,16 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pcntl, posix, sockets
           coverage: none
-      - run: composer install --no-interaction --no-progress
+      - name: composer install (retried)
+        run: for i in 1 2 3; do composer install --no-interaction --no-progress && break; [ $i = 3 ] && exit 1; sleep 30; done
       # the released extensions, as a project gets them on first start (charm/composer-pie)
       - name: Install ext-phasync and ext-swerve
+        env:   # the workflow's token: the shared runners' IPs reach GitHub's anonymous API limit
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
         run: |
-          vendor/bin/pie install phasync/ext-phasync
-          vendor/bin/pie install phasync/ext-swerve
+          for e in ext-phasync ext-swerve; do   # downloads, retried
+            for i in 1 2 3; do vendor/bin/pie install phasync/$e && break; [ $i = 3 ] && exit 1; sleep 30; done
+          done
           echo "PHASYNC_EXT_SO=$(find "$PWD/vendor/php-ext" -name phasync.so | head -1)" >> "$GITHUB_ENV"
           echo "SWERVE_EXT_SO=$(find "$PWD/vendor/php-ext" -name swerve.so | head -1)" >> "$GITHUB_ENV"
       - run: vendor/bin/pest --colors=never
