@@ -19,6 +19,7 @@
 - `swerve init`'s Dockerfile takes a GitHub token as a BuildKit build secret (`docker build --secret id=github_token,env=GITHUB_TOKEN`), which stays out of the image, for a build behind GitHub's API limit; its README says how, and suggests `--workers=2` for a first try, as `init`'s output does. A comment says the php:8.6 images have no pecl for APCu.
 - A mistake on the command line (`swerve frobnicate`, an unknown option) is reported before the first start installs the extensions, not after.
 - Docs: the official images need `git` and `unzip` before `composer require`; the first `swerve.php` in Getting started serves no directory (`accept(null, ...)`: `public/` did not exist in a new project); composer-pie's change to `composer.json` is said up front.
+- On PHP before 8.3.36, 8.4.27 or 8.5.12 swerve notes as it starts that PHP can leave state behind after a memory-exhaustion error (a worker's next requests may skip their shutdown functions); Getting started recommends those patch releases.
 
 ## 0.3.0 (2026-11-29)
 

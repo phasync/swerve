@@ -7,6 +7,12 @@ phasync/swerve` refuses to install without them. APCu is optional: the first run
 it, and only `Swerve::cache()`, limits in the container and publish/subscribe need it (they say so
 when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
 
+Any patch release works; PHP 8.3.36, 8.4.27, 8.5.12 and later are recommended: before them, PHP
+can leave state behind after a memory-exhaustion error, and a worker's next requests may then not
+run their shutdown functions (Swerve says so as it starts). On PHP 8.3.0-8.3.35 and 8.4.0-8.4.26,
+PHP's own stat cache can also answer stale results right after a write; Swerve's stat cache answers
+as PHP does, no better.
+
 ```bash
 # Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in. git and unzip:
 # Composer and PIE need them to download and unpack packages

@@ -153,6 +153,13 @@ if ('init' === ($argv[1] ?? null)) {
         exit(1);
     }
     \putenv('SWERVE_STARTED_OVER');
+    // PHP fixed state left behind by a fatal error deep in a call (php-src 3584a98bda) only in these
+    // patch releases: before them, a worker's later requests may skip their shutdown functions
+    $fixed = ['8.3' => 80336, '8.4' => 80427, '8.5' => 80512][\PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION] ?? 0;
+    if (\PHP_VERSION_ID < $fixed) {
+        \fwrite(\STDERR, 'swerve: note: PHP ' . \PHP_VERSION . ' predates ' . \intdiv($fixed, 10000) . '.' . \intdiv($fixed, 100) % 100 . '.' . $fixed % 100
+            . ', which fixed state a memory-exhaustion error leaves behind: after one, a worker\'s next requests may not run their shutdown functions. Upgrading PHP is recommended.' . "\n");
+    }
     // The workers are forked from this process, so the settings PHP reads only as it starts are
     // this process's: it starts itself over with them, once. A long-running server, like Node.js:
     // php.ini's limits for shared hosting don't apply. Each worker may use a quarter of the memory,
