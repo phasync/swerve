@@ -99,6 +99,13 @@ final class LotClient
     /** accept() calls waiting for a connection. */
     private int $accepting = 0;
 
+    /**
+     * display_errors as the worker's swerve.php will have it once it asks for its first request:
+     * inc/worker.php turns it off until then when errors are logged to stderr anyway, so an error
+     * as swerve.php starts is printed once, not twice. Null: nothing to restore.
+     */
+    public static ?string $displayErrors = null;
+
     /** An 'N' is unanswered. */
     private bool $asking = false;
 
@@ -260,6 +267,10 @@ final class LotClient
                 // take the answer, and raise the flag, before this waits for it
                 $this->reader ??= phasync::service($this->read(...));
                 if (!$this->asking) {
+                    if (null !== self::$displayErrors) {
+                        \ini_set('display_errors', self::$displayErrors);
+                        self::$displayErrors = null;
+                    }
                     self::send($this->socket, 'N');
                     $this->asking = true;
                 }

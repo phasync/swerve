@@ -14,6 +14,8 @@
 - README and Getting started open with the requirements per platform (pcntl, posix, sockets; APCu optional; Docker and Debian commands).
 - Tests: servers a test started die with the test run, also when the run is killed (a reaper process); CI fails when a test leaves a server running, and runs PHP 8.3 to 8.6 with the released extensions.
 - The default worker count is the CPUs swerve may use, not the machine's: the CPU affinity mask and a cgroup CPU quota (cgroup v2 `cpu.max`, v1 `cpu.cfs_quota_us`; `docker --cpus=2` gives 2 workers, rounded up) count. It started 56 workers in a container limited to 2 CPUs.
+- An application that fails as it starts prints its error once: one worker starts first, the others once it has asked for a request, and a worker's `display_errors` is off until then when its errors go to the log (stderr) anyway. The master says `Worker 0 failed to start: ...; no worker has started: stopping`, not `exited (exit 0)`.
+- A first start that cannot install the extensions prints one line with the cause and its fix (unzip; a GitHub token; composer-pie's message) and the path of PIE's full output (`vendor/php-ext/install-ext-<name>.log`), not PIE's usage text.
 
 ## 0.3.0 (2026-11-29)
 
