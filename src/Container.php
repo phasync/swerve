@@ -192,10 +192,10 @@ final class Container implements ContainerInterface
     /** Forget the slots of a worker that is gone (the master, as it reaps one). */
     public static function forget(int $pid): void
     {
-            if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'forget ' . $pid . ' keys=' . \json_encode(\array_map(fn ($e) => [$e['key'], $e['value']], \iterator_to_array(new \APCUIterator('/^' . \preg_quote(self::PREFIX, '/') . '/'))))), \FILE_APPEND); }
         if (!\extension_loaded('apcu') || !\apcu_enabled()) {
             return;
         }
+            if ($__d = \getenv('SWERVE_DIAG')) { \file_put_contents($__d, \sprintf("%.4f %d %s\n", \microtime(true), \getmypid(), 'forget ' . $pid . ' keys=' . \json_encode(\array_map(fn ($e) => [$e['key'], $e['value']], \iterator_to_array(new \APCUIterator('/^' . \preg_quote(self::PREFIX, '/') . '/'))))), \FILE_APPEND); }
         foreach (new \APCUIterator('/^' . \preg_quote(self::PREFIX, '/') . "[0-9a-f]{32}:$pid\$/") as $entry) {
             $key = \substr($entry['key'], 0, -\strlen(":$pid"));
             \apcu_dec("$key:n", $entry['value']);
