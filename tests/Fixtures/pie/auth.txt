@@ -1,0 +1,9 @@
+composer-pie: installing phasync/ext-phasync
+Found package: phasync/ext-phasync:2.1.0 which provides ext-phasync
+
+In CouldNotDetermineDownloadUrlMethod.php line 31:
+                                                                               
+  Could not download phasync/ext-phasync using pre-packaged-binary method: Co  
+  uld not authenticate against github.com                                      
+
+install [-j|--make-parallel-jobs MAKE-PARALLEL-JOBS] [--] [<requested-package-and-version>...]

@@ -18,6 +18,7 @@ use Swerve\Lot\Supervisor;
 use Swerve\Util\SharedLog;
 use Swerve\Util\Logger;
 use Swerve\Util\System;
+use Swerve\Util\ExtInstall;
 
 $autoload = $GLOBALS['_composer_autoload_path']
     ?? (\is_file(__DIR__ . '/../vendor/autoload.php') ? __DIR__ . '/../vendor/autoload.php' : __DIR__ . '/../../../autoload.php');
@@ -64,11 +65,20 @@ if ('init' === ($argv[1] ?? null)) {
             foreach ($absent as $name) {
                 if (!($installed[(int) ('swerve' === $name)] ?? '')) {
                     \fwrite(\STDERR, "swerve: the $name extension is not installed in this project: running `vendor/bin/pie install phasync/ext-$name`\n");
-                    \passthru(\escapeshellarg($pie) . ' install ' . \escapeshellarg("phasync/ext-$name"), $code);
+                    // PIE's whole output goes to a log: on failure it ends in PIE's usage text, and
+                    // what to do is one line, below. Not interactive: composer-pie says what it would ask.
+                    $log = \dirname($autoload) . "/php-ext/install-ext-$name.log";
+                    \is_dir(\dirname($log)) || @\mkdir(\dirname($log), 0o777, true);
+                    $process = \proc_open([$pie, 'install', "phasync/ext-$name"], [['file', '/dev/null', 'r'], ['file', $log, 'w'], ['redirect', 1]], $pipes);
+                    $code    = false === $process ? 1 : \proc_close($process);
                     if (0 !== $code) {
-                        \fwrite(\STDERR, "swerve: installing ext-$name failed\n");
+                        $output = (string) @\file_get_contents($log);
+                        \fwrite(\STDERR, "swerve: installing ext-$name failed. " . (ExtInstall::explain($output) ?? 'PIE says why in the log below.')
+                            . "\n  PIE's full output: $log\n  More: " . ExtInstall::TROUBLESHOOTING . "\n");
                         exit(1);
                     }
+                    \preg_match('/installed (\S+) \(([^)]*)\)/', (string) @\file_get_contents($log), $m);
+                    \fwrite(\STDERR, 'swerve: installed ' . ($m[1] ?? "phasync/ext-$name") . (isset($m[2]) ? " ($m[2])" : '') . "\n");
                 }
             }
             \putenv('SWERVE_STARTED_OVER=1');

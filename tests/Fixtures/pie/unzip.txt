@@ -1,0 +1,11 @@
+composer-pie: installing phasync/ext-phasync
+🥧 PHP Installer for Extensions (PIE) 1.5.5, from The PHP Foundation
+Found package: phasync/ext-phasync:2.1.0 which provides ext-phasync
+
+In ZipDownloader.php line 81:
+                                                                               
+  The zip extension and unzip/7z commands are both missing, skipping.          
+  Your command-line PHP is using multiple ini files. Run `php --ini` to show   
+  them.                                                                        
+
+install [-j|--make-parallel-jobs MAKE-PARALLEL-JOBS] [--skip-enable-extension] [--force] [--] [<requested-package-and-version>...]
