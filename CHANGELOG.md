@@ -20,6 +20,7 @@
 - A mistake on the command line (`swerve frobnicate`, an unknown option) is reported before the first start installs the extensions, not after.
 - Docs: the official images need `git` and `unzip` before `composer require`; the first `swerve.php` in Getting started serves no directory (`accept(null, ...)`: `public/` did not exist in a new project); composer-pie's change to `composer.json` is said up front.
 - On PHP before 8.3.36, 8.4.27 or 8.5.12 swerve notes as it starts that PHP can leave state behind after a memory-exhaustion error (a worker's next requests may skip their shutdown functions); Getting started recommends those patch releases.
+- A Container slot held by a worker that died is announced as given back when the master reaps the worker: a worker already waiting for it waited until another slot came back.
 
 ## 0.3.0 (2026-11-29)
 

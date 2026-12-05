@@ -196,8 +196,12 @@ final class Container implements ContainerInterface
             return;
         }
         foreach (new \APCUIterator('/^' . \preg_quote(self::PREFIX, '/') . "[0-9a-f]{32}:$pid\$/") as $entry) {
-            \apcu_dec(\substr($entry['key'], 0, -\strlen(":$pid")) . ':n', $entry['value']);
+            $key = \substr($entry['key'], 0, -\strlen(":$pid"));
+            \apcu_dec("$key:n", $entry['value']);
             \apcu_delete($entry['key']);
+            if ($entry['value'] > 0) {
+                self::released($key); // a worker may wait for that slot already
+            }
         }
     }
 
