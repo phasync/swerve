@@ -52,10 +52,68 @@ final class System {
         self::$cleanups = [];
     }
 
-    public static function getCPUCount(): int {
-        self::assertProcFS('/proc/cpuinfo');
-        $c = \file_get_contents('/proc/cpuinfo');
-        return \substr_count($c, 'processor');
+    /**
+     * The CPUs this process may use: the machine's, or fewer when its CPU affinity allows fewer,
+     * or a cgroup CPU quota (a container's `--cpus`) amounts to fewer (rounded up). Swerve starts
+     * this many workers by default.
+     *
+     * @param string $root where /proc and /sys are found (tests give a directory of fixtures)
+     */
+    public static function getCPUCount(string $root = ''): int
+    {
+        if ('' === $root) {
+            self::assertProcFS('/proc/cpuinfo');
+        }
+        // Files that may not exist, read without a warning (a handler would see even a silenced one)
+        $read = static fn (string $file): string|false => \is_file($file) ? \file_get_contents($file) : false;
+        $count = \preg_match_all('/^processor\s*:/m', (string) $read("$root/proc/cpuinfo")) ?: 1;
+
+        // The affinity mask (taskset, docker --cpuset-cpus): "0-3,8,10-11"
+        if (\preg_match('/^Cpus_allowed_list:\s*(\S+)/m', (string) $read("$root/proc/self/status"), $m)) {
+            $allowed = 0;
+            foreach (\explode(',', $m[1]) as $range) {
+                $ends     = \explode('-', $range);
+                $allowed += (int) \end($ends) - (int) $ends[0] + 1;
+            }
+            $allowed > 0 && $count = \min($count, $allowed);
+        }
+
+        // A CPU quota on this cgroup or one above it: cgroup v2 cpu.max ("200000 100000", or "max
+        // 100000"), cgroup v1 cpu.cfs_quota_us / cpu.cfs_period_us (-1: none)
+        foreach (\explode("\n", (string) $read("$root/proc/self/cgroup")) as $line) {
+            $parts = \explode(':', $line, 3);
+            if (3 !== \count($parts)) {
+                continue;
+            }
+            [, $controllers, $path] = $parts;
+            if ('' === $controllers) {
+                $dirs = ["$root/sys/fs/cgroup"];
+            } elseif (\in_array('cpu', \explode(',', $controllers), true)) {
+                $dirs = \array_unique(["$root/sys/fs/cgroup/$controllers", "$root/sys/fs/cgroup/cpu"]);
+            } else {
+                continue;
+            }
+            foreach ($dirs as $base) {
+                // From this cgroup up to the root: a container sees its own cgroup as "/"
+                for ($p = \rtrim($path, '/'); ; $p = \dirname($p)) {
+                    $dir   = $base . ('/' === $p || '' === $p || '.' === $p ? '' : $p);
+                    $quota = null;
+                    if (false !== ($max = $read("$dir/cpu.max")) && \preg_match('/^(\d+)\s+(\d+)/', $max, $q)) {
+                        $quota = [(int) $q[1], (int) $q[2]];
+                    } elseif ('' !== $controllers && false !== ($us = $read("$dir/cpu.cfs_quota_us")) && (int) $us > 0) {
+                        $quota = [(int) $us, (int) $read("$dir/cpu.cfs_period_us")];
+                    }
+                    if (null !== $quota && $quota[1] > 0) {
+                        $count = \min($count, \max(1, (int) \ceil($quota[0] / $quota[1])));
+                    }
+                    if ('/' === $p || '' === $p || '.' === $p) {
+                        break;
+                    }
+                }
+            }
+        }
+
+        return \max(1, $count);
     }
 
     /**

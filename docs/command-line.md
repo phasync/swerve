@@ -13,7 +13,8 @@ Application:
 
 Options:
   --http=<address>       Serve HTTP here: host:port, or unix:/path (default: 127.0.0.1:8080)
-  --workers=<n>          Worker processes (default: one per CPU core)
+  --workers=<n>          Worker processes (default: one per CPU it may use: the CPU affinity
+                         mask and a container's CPU quota count, e.g. 2 under docker --cpus=2)
   --log=<path>           Append the log, and the workers' PHP errors, to this file instead of the terminal
   --grace=<seconds>      How long a stop waits for the requests in flight before it kills (default: 10)
   --watch                Reload when a PHP file of the application changes (for development)

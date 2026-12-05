@@ -13,6 +13,7 @@
 - A request body read yields to the other requests every 8 reads, also when the kernel hands out less than each read asks for (GitHub's runners): only full reads were counted, so a fast client could keep the worker until its body ended.
 - README and Getting started open with the requirements per platform (pcntl, posix, sockets; APCu optional; Docker and Debian commands).
 - Tests: servers a test started die with the test run, also when the run is killed (a reaper process); CI fails when a test leaves a server running, and runs PHP 8.3 to 8.6 with the released extensions.
+- The default worker count is the CPUs swerve may use, not the machine's: the CPU affinity mask and a cgroup CPU quota (cgroup v2 `cpu.max`, v1 `cpu.cfs_quota_us`; `docker --cpus=2` gives 2 workers, rounded up) count. It started 56 workers in a container limited to 2 CPUs.
 
 ## 0.3.0 (2026-11-29)
 

@@ -50,7 +50,9 @@ configuration, with one restart at startup. An explicit `-d` on the command line
 
 ## Sizing
 
-**Workers.** One per CPU (hardware thread) by default. On large machines fewer can be faster:
+**Workers.** One per CPU (hardware thread) it may use by default: fewer when its CPU affinity
+(`taskset`, `docker --cpuset-cpus`) or its cgroup's CPU quota (`docker --cpus`, Kubernetes CPU
+limits; cgroup v2 `cpu.max` or v1 CFS quota, rounded up) allows fewer. On large machines fewer can be faster:
 measure with your own application. In a `swerve.php` that loops, each worker holds its own copy of
 your application in memory.
 
