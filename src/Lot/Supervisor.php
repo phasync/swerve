@@ -68,6 +68,9 @@ final class Supervisor
 
     private bool $stopping = false;
 
+    /** @var array<int, true> workers told to stop because their swerve.php ended before it asked for a request, by pid */
+    private array $failedStart = [];
+
     /** Whether a worker has asked for a request yet: until one has, a worker that exits stops swerve. */
     private bool $started = false;
 
@@ -101,8 +104,10 @@ final class Supervisor
         for ($n = 0; $n < $this->workers; ++$n) {
             $this->moves[$n] = \stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_SEQPACKET, 0);
             $this->go(fn () => $this->moved($n), service: true);
-            $this->startWorker($n);
         }
+        // One worker first, the others once it has started: an application that fails as it
+        // starts then fails once, with one error, not once per CPU
+        $this->startWorker(0);
         if (null !== $this->watch) {
             $this->go($this->watch(...), service: true);
         }
@@ -180,9 +185,15 @@ final class Supervisor
                 if (!$this->started) {
                     $this->started = true;
                     null === $this->onStarted || ($this->onStarted)();
+                    for ($k = 1; $k < $this->workers; ++$k) {
+                        isset($this->slots[$k]) || $this->startWorker($k);
+                    }
                 }
                 null === $onReady || $onReady();
-            }, fn () => $this->logger->error('Worker {n} failed to start: its swerve.php ended before it asked for a request (the error is above)', ['n' => $n])); // until the worker is gone
+            }, function () use ($n): void {
+                $this->failedStart[$this->slots[$n]] = true;
+                $this->started && $this->logger->error('Worker {n} failed to start: its swerve.php ended before it asked for a request (the error is above); starting another', ['n' => $n]);
+            }); // until the worker is gone
             \fclose($master);
         });
         $this->go(function () use ($n, $pid, $started): void {
@@ -193,13 +204,18 @@ final class Supervisor
             }
             if (!$this->started) {
                 // An application that fails as it starts fails each time: not a server to leave running
-                $this->logger->critical('Worker {n} exited ({status}) and no worker has started: stopping', ['n' => $n, 'status' => $status]);
+                $this->logger->critical(isset($this->failedStart[$pid])
+                    ? 'Worker {n} failed to start: its swerve.php ended before it asked for a request (the error is above); no worker has started: stopping'
+                    : 'Worker {n} exited ({status}) before it asked for a request; no worker has started: stopping', ['n' => $n, 'status' => $status]);
                 $this->failed = true;
                 \posix_kill(\posix_getpid(), \SIGTERM);
 
                 return;
             }
-            $this->logger->warning('Worker {n} exited ({status}); starting another', ['n' => $n, 'status' => $status]);
+            if (!isset($this->failedStart[$pid])) {
+                $this->logger->warning('Worker {n} exited ({status}); starting another', ['n' => $n, 'status' => $status]);
+            }
+            unset($this->failedStart[$pid]);
             if (\microtime(true) - $started < 1) {
                 phasync::sleep(1); // failing at once: not in a tight loop
             }

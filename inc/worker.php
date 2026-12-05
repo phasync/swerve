@@ -19,6 +19,13 @@
             return;
         }
         Swerve\ext\run_next(__FILE__);
+        // An error before the first request goes to the log, which is stderr here (the terminal or
+        // --log), and display_errors (PHP's default without a php.ini) would print it a second time
+        $display = (string) \ini_get('display_errors');
+        if (\ini_get('log_errors') && '' === (string) \ini_get('error_log') && (\in_array(\strtolower($display), ['stderr', 'stdout'], true) || \filter_var($display, \FILTER_VALIDATE_BOOL))) {
+            Swerve\Lot\LotClient::$displayErrors = $display;
+            \ini_set('display_errors', '0');
+        }
         try {
             require \getenv('SWERVE_APP');
         } catch (Swerve\WorkerStoppingException) {

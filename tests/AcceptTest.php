@@ -51,11 +51,13 @@ it('says where it listens as it starts, as php -S does', function () {
     expect(file_get_contents($log))->toContain("Listening on http://$addr (1 worker)");
 });
 
-it('stops with exit status 1 and says why when no worker starts, instead of claiming to listen', function () {
+it('stops with exit status 1 and says why when no worker starts, with the error once, instead of claiming to listen', function () {
     $addr    = free_address();
     $log     = temp_path();
+    // Four workers, and display_errors on as PHP has it without a php.ini (the official images):
+    // the error was printed twice per worker
     $process = proc_open(
-        ['setsid', PHP_BINARY, ...ext_flags(), __DIR__ . '/../bin/swerve.php', "--http=$addr", '--workers=2', "--log=$log", __DIR__ . '/Fixtures/accept/boot-fails.php'],
+        ['setsid', PHP_BINARY, ...ext_flags(), '-d', 'display_errors=1', '-d', 'log_errors=1', __DIR__ . '/../bin/swerve.php', "--http=$addr", '--workers=4', "--log=$log", __DIR__ . '/Fixtures/accept/boot-fails.php'],
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],
         $pipes,
         __DIR__ . '/Fixtures/accept',
@@ -68,9 +70,9 @@ it('stops with exit status 1 and says why when no worker starts, instead of clai
     $output = file_get_contents($log);
     expect($status['running'])->toBeFalse($output)
         ->and($status['exitcode'])->toBe(1)
-        ->and($output)->toContain('is not a directory')
-        ->and($output)->toContain('failed to start: its swerve.php ended before it asked for a request')
-        ->and($output)->toContain('no worker has started: stopping')
+        ->and(substr_count($output, 'is not a directory'))->toBe(1, $output)
+        ->and($output)->toContain('Worker 0 failed to start: its swerve.php ended before it asked for a request (the error is above); no worker has started: stopping')
+        ->and($output)->not->toContain('exit 0')
         ->and($output)->not->toContain('Listening on');
 });
 
