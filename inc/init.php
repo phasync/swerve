@@ -17,7 +17,7 @@ return static function (string $dir): int {
     $php = \max('8.3', \min('8.6', \PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION));
     $apcu = '8.6' === $php
         ? "# APCu (optional: Swerve::cache(), publish/subscribe) has no release that builds on PHP 8.6 yet;\n# see Swerve's docs/getting-started.md for building it from its master branch.\n"
-        : "RUN pecl install apcu && docker-php-ext-enable apcu\n";
+        : "# APCu (optional: Swerve::cache(), publish/subscribe). The php:8.6 images have no pecl: changing\n# FROM to 8.6 by hand, drop this line (see Swerve's docs/getting-started.md)\nRUN pecl install apcu && docker-php-ext-enable apcu\n";
 
     $files = [
         'swerve.php' => <<<'PHP'
@@ -39,6 +39,7 @@ return static function (string $dir): int {
 
             PHP,
         'Dockerfile' => <<<DOCKER
+            # syntax=docker/dockerfile:1
             FROM php:$php-cli
 
             # Swerve needs pcntl and sockets (posix is built in); unzip lets Composer and PIE unpack archives
@@ -51,8 +52,14 @@ return static function (string $dir): int {
 
             COPY composer.json composer.lock ./
             RUN composer install --no-dev --no-interaction --no-progress --no-autoloader
-            # The extensions into the image, so a container does not download them as it starts
-            RUN vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
+            # The extensions into the image, so a container does not download them as it starts. Behind a
+            # busy IP address GitHub's API limit can refuse the download: give a token as a build secret,
+            # which stays out of the image: docker build --secret id=github_token,env=GITHUB_TOKEN .
+            RUN --mount=type=secret,id=github_token \
+                if [ -s /run/secrets/github_token ]; then \
+                    export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"\$(cat /run/secrets/github_token)\"}}"; \
+                fi \
+                && vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
 
             COPY . .
             RUN composer dump-autoload --no-dev --optimize
@@ -70,8 +77,10 @@ return static function (string $dir): int {
             # A Swerve application
 
             ```bash
-            vendor/bin/swerve --watch          # http://127.0.0.1:8080, reloads when a PHP file changes
+            vendor/bin/swerve --watch --workers=2   # http://127.0.0.1:8080, reloads when a PHP file changes
             ```
+
+            Without `--workers`, Swerve starts one worker per CPU it may use.
 
             `swerve.php` is what each worker runs; `public/` holds the files served as they are, and
             `public/index.php` answers every other request.
@@ -82,6 +91,17 @@ return static function (string $dir): int {
             docker build -t my-app .
             docker run --rm -p 8080:8080 my-app
             ```
+
+            If the build says "Could not authenticate against github.com" (GitHub's limit for anonymous
+            downloads, 60 an hour per IP address), give it a GitHub token (any token, no scopes needed) as a
+            build secret, which is not stored in the image:
+
+            ```bash
+            GITHUB_TOKEN=<token> docker build --secret id=github_token,env=GITHUB_TOKEN -t my-app .
+            ```
+
+            The Dockerfile uses BuildKit (`RUN --mount`), the default builder since Docker 23
+            (`docker buildx`).
 
             Swerve's documentation: https://phasync.github.io/swerve/
 
@@ -103,7 +123,7 @@ return static function (string $dir): int {
     foreach ($kept as $name) {
         echo "  kept  $name (it exists)\n";
     }
-    echo "Next: vendor/bin/swerve, then open http://127.0.0.1:8080\n";
+    echo "Next: vendor/bin/swerve --workers=2, then open http://127.0.0.1:8080\n";
 
     return 0;
 };

@@ -16,6 +16,7 @@
 - The default worker count is the CPUs swerve may use, not the machine's: the CPU affinity mask and a cgroup CPU quota (cgroup v2 `cpu.max`, v1 `cpu.cfs_quota_us`; `docker --cpus=2` gives 2 workers, rounded up) count. It started 56 workers in a container limited to 2 CPUs.
 - An application that fails as it starts prints its error once: one worker starts first, the others once it has asked for a request, and a worker's `display_errors` is off until then when its errors go to the log (stderr) anyway. The master says `Worker 0 failed to start: ...; no worker has started: stopping`, not `exited (exit 0)`.
 - A first start that cannot install the extensions prints one line with the cause and its fix (unzip; a GitHub token; composer-pie's message) and the path of PIE's full output (`vendor/php-ext/install-ext-<name>.log`), not PIE's usage text.
+- `swerve init`'s Dockerfile takes a GitHub token as a BuildKit build secret (`docker build --secret id=github_token,env=GITHUB_TOKEN`), which stays out of the image, for a build behind GitHub's API limit; its README says how, and suggests `--workers=2` for a first try, as `init`'s output does. A comment says the php:8.6 images have no pecl for APCu.
 
 ## 0.3.0 (2026-11-29)
 

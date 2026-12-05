@@ -19,9 +19,11 @@ it('writes swerve.php, public/index.php, a Dockerfile, .dockerignore and a READM
     foreach (['swerve.php', 'public/index.php', 'Dockerfile', '.dockerignore', 'README.md'] as $file) {
         expect("$dir/$file")->toBeFile();
     }
-    expect(file_get_contents("$dir/Dockerfile"))->toStartWith('FROM php:' . max('8.3', min('8.6', PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION)) . '-cli')
+    expect(file_get_contents("$dir/Dockerfile"))->toContain('FROM php:' . max('8.3', min('8.6', PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION)) . '-cli')
         ->toContain('docker-php-ext-install pcntl sockets')
-        ->toContain('vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve');
+        ->toContain('vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve')
+        ->toContain('--mount=type=secret,id=github_token');
+    expect(file_get_contents("$dir/README.md"))->toContain('--secret id=github_token,env=GITHUB_TOKEN')->toContain('--workers=2');
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg("$dir/swerve.php") . ' && ' . escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg("$dir/public/index.php"), $out, $lint);
     expect($lint)->toBe(0);
 });
@@ -86,4 +88,5 @@ it('writes a Dockerfile whose image serves with the extensions installed as it w
     } finally {
         exec("docker stop -t 2 $id 2>&1; docker rmi -f $tag 2>&1");
     }
-})->skip(!getenv('SWERVE_DOCKER_TEST'), 'builds a Docker image from the network: set SWERVE_DOCKER_TEST=1');
+})->skip(!getenv('SWERVE_DOCKER_TEST'), 'builds a Docker image from the network: set SWERVE_DOCKER_TEST=1')
+    ->skip(fn () => getenv('SWERVE_DOCKER_TEST') && 0 !== (int) (exec('docker buildx version >/dev/null 2>&1; echo $?') ?: 1), 'the Dockerfile needs BuildKit (docker buildx)');
