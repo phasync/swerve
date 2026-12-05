@@ -8,6 +8,7 @@
  * of short-lived lifecycles (WordPress's) move to WebSocket workers, started as they are needed.
  *
  *     swerve [--http=127.0.0.1:8080|unix:/path] [--workers=N] [--log=FILE] [--grace=SECONDS] [--watch] [--pubsub-ring=N] [swerve.php | -S [dir] [router.php]]
+ *     swerve init     (writes a minimal project into the current directory: inc/init.php)
  */
 
 use Swerve\ext;
@@ -21,6 +22,11 @@ use Swerve\Util\System;
 $autoload = $GLOBALS['_composer_autoload_path']
     ?? (\is_file(__DIR__ . '/../vendor/autoload.php') ? __DIR__ . '/../vendor/autoload.php' : __DIR__ . '/../../../autoload.php');
 require $autoload;
+
+// `swerve init`: a minimal project to start from (inc/init.php); needs no extension
+if ('init' === ($argv[1] ?? null)) {
+    exit((require __DIR__ . '/../inc/init.php')((string) \getcwd()));
+}
 
 (static function (string $autoload, array $argv): void {
     // The -d flags PHP was started with (php -d ... vendor/bin/swerve): kept when it starts over
@@ -98,7 +104,7 @@ require $autoload;
         };
     }
     $fail = static function (string $message): never {
-        \fwrite(\STDERR, "swerve: $message\nusage: swerve [--http=127.0.0.1:8080|unix:/path] [--workers=N] [--log=FILE] [--grace=SECONDS] [--watch] [--pubsub-ring=N] [swerve.php | -S [dir] [router.php]]\n");
+        \fwrite(\STDERR, "swerve: $message\nusage: swerve [--http=127.0.0.1:8080|unix:/path] [--workers=N] [--log=FILE] [--grace=SECONDS] [--watch] [--pubsub-ring=N] [swerve.php | -S [dir] [router.php]]\n       swerve init\n");
         exit(1);
     };
     if (isset($unknown)) {

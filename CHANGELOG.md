@@ -8,6 +8,8 @@
 - A coroutine of the master that fails (accepting, moving WebSockets, watching files, a worker's channel) is logged as critical and stops swerve with exit status 1, instead of failing silently until the master ends. A WebSocket worker whose coroutine that takes the WebSockets fails logs it and exits, and the master starts another.
 - README: the first hello world uses `accept(null, ...)` (the directory of static files must exist) and `use Swerve\Swerve;`. Troubleshooting covers a first start that GitHub's API rate limit keeps from installing the extensions, and an application that fails as it starts.
 
+- `vendor/bin/swerve init` writes a minimal working project into the current directory: `swerve.php`, `public/index.php`, a `Dockerfile` (official PHP image for the running PHP version, pcntl, sockets, APCu where it builds, unzip, and ext-phasync and ext-swerve installed as the image builds, so a container downloads nothing as it starts), `.dockerignore` and a `README.md`. It never overwrites a file. The Quick start begins with it.
+
 ## 0.3.0 (2026-11-29)
 
 Needs phasync 2.1.0 with ext-phasync 2.1.0 and ext-swerve 0.1.0, which replace the one ext-phasync that bundled both: `sapi()`, `run_next()`, `dup2()`, `include_global()` and the memo, stat cache and gc-grace features are now `Swerve\ext\*`, with their ini settings `swerve.*` (were `phasync.*`). The `phasync.keywords` requirement is gone. Both extensions have pre-built binaries for PHP 8.3 to 8.6, NTS and ZTS, on Linux (glibc, musl) and macOS.

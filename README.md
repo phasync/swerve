@@ -84,10 +84,14 @@ anonymous download; see [Troubleshooting](docs/troubleshooting.md#the-first-star
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve -S public          # the first start installs the extensions; serve a directory as php -S does: WordPress, Laravel's public/
-vendor/bin/swerve                    # run ./swerve.php
+vendor/bin/swerve init               # a new project: swerve.php, public/index.php, a Dockerfile, a README
+vendor/bin/swerve                    # run ./swerve.php; the first start installs the extensions
 vendor/bin/swerve --watch            # during development: reload when a PHP file changes
+vendor/bin/swerve -S public          # or serve a directory as php -S does: WordPress, Laravel's public/
 ```
+
+`swerve init` writes only files that don't exist yet. Its Dockerfile builds an image with the
+extensions installed as it builds: `docker build -t my-app . && docker run -p 8080:8080 my-app`.
 
 It listens on `http://127.0.0.1:8080` (`--http=0.0.0.0:8080` for other machines) and starts one
 worker per CPU thread; `--workers=2` is plenty to try it out.

@@ -35,7 +35,13 @@ system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-pha
 
 ```bash
 composer require phasync/swerve
+vendor/bin/swerve init     # for a new project
 ```
+
+`swerve init` writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
+official PHP image, pcntl, sockets and APCu, and the extensions installed as the image builds),
+`.dockerignore` and a `README.md`. A file that already exists is kept as it is. `vendor/bin/swerve`
+then serves it on `http://127.0.0.1:8080`.
 
 See [Production](production.md#ext-phasync-and-ext-swerve) for the extensions in a Docker build or CI.
 
