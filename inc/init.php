@@ -39,7 +39,6 @@ return static function (string $dir): int {
 
             PHP,
         'Dockerfile' => <<<DOCKER
-            # syntax=docker/dockerfile:1
             FROM php:$php-cli
 
             # Swerve needs pcntl and sockets (posix is built in); unzip lets Composer and PIE unpack archives
@@ -52,14 +51,16 @@ return static function (string $dir): int {
 
             COPY composer.json composer.lock ./
             RUN composer install --no-dev --no-interaction --no-progress --no-autoloader
-            # The extensions into the image, so a container does not download them as it starts. Behind a
-            # busy IP address GitHub's API limit can refuse the download: give a token as a build secret,
-            # which stays out of the image: docker build --secret id=github_token,env=GITHUB_TOKEN .
-            RUN --mount=type=secret,id=github_token \
-                if [ -s /run/secrets/github_token ]; then \
-                    export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"\$(cat /run/secrets/github_token)\"}}"; \
-                fi \
-                && vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
+            # The extensions into the image, so a container does not download them as it starts
+            RUN vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
+            # Behind a busy IP address GitHub can refuse the downloads ("Could not authenticate against
+            # github.com"). With BuildKit (docker buildx), replace the RUN line above with these, and build
+            # with `docker build --secret id=github_token,env=GITHUB_TOKEN .`: the token stays out of the image.
+            # RUN --mount=type=secret,id=github_token \\
+            #     if [ -s /run/secrets/github_token ]; then \\
+            #         export COMPOSER_AUTH="{\\"github-oauth\\":{\\"github.com\\":\\"\$(cat /run/secrets/github_token)\\"}}"; \\
+            #     fi \\
+            #     && vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
 
             COPY . .
             RUN composer dump-autoload --no-dev --optimize
@@ -92,16 +93,16 @@ return static function (string $dir): int {
             docker run --rm -p 8080:8080 my-app
             ```
 
-            If the build says "Could not authenticate against github.com" (GitHub's limit for anonymous
-            downloads, 60 an hour per IP address), give it a GitHub token (any token, no scopes needed) as a
-            build secret, which is not stored in the image:
+            The Dockerfile builds with either builder, the legacy one or BuildKit. If the build says "Could
+            not authenticate against github.com" (GitHub's limit for anonymous downloads, 60 an hour per IP
+            address), give it a GitHub token (any token, no scopes needed) as a build secret, which is not
+            stored in the image. That needs BuildKit (`docker buildx`, the default builder since Docker 23):
+            in the Dockerfile, replace the `RUN vendor/bin/pie install ...` line with the commented
+            `RUN --mount=type=secret,...` lines below it, then:
 
             ```bash
             GITHUB_TOKEN=<token> docker build --secret id=github_token,env=GITHUB_TOKEN -t my-app .
             ```
-
-            The Dockerfile uses BuildKit (`RUN --mount`), the default builder since Docker 23
-            (`docker buildx`).
 
             Swerve's documentation: https://phasync.github.io/swerve/
 

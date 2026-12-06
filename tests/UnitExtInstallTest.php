@@ -33,7 +33,8 @@ it('prints one line with the fix and the log path, not PIE\'s usage text, when t
     chmod("$bin/pie", 0755);
     $app = temp_path(true);
     file_put_contents("$app/swerve.php", "<?php\n");
-    $process = proc_open([PHP_BINARY, '-n', __DIR__ . '/../bin/swerve.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $app, ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
+    // without php.ini (no ext-phasync, no ext-swerve), but with PHP's pcntl, posix and sockets, which swerve checks first
+    $process = proc_open([PHP_BINARY, '-n', ...php_own_ext_flags(), __DIR__ . '/../bin/swerve.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $app, ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
     $output  = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     expect(proc_close($process))->toBe(1)
@@ -42,7 +43,7 @@ it('prints one line with the fix and the log path, not PIE\'s usage text, when t
         ->and($output)->not->toContain('install [-j|');
 });
 
-it('says a mistake on the command line before it installs the extensions', function () {
+it('says a mistake on the command line before it installs the extensions, a bare word as an unknown command', function () {
     // Regression (blind test 3A): `swerve frobnicate` ran `vendor/bin/pie install` first
     $bin = temp_path(true);
     file_put_contents("$bin/php", "#!/bin/sh\nexit 0\n");
@@ -53,7 +54,28 @@ it('says a mistake on the command line before it installs the extensions', funct
     $output  = stream_get_contents($pipes[1]);
     fclose($pipes[1]);
     expect(proc_close($process))->toBe(1)
-        ->and($output)->toStartWith('swerve: frobnicate not found')
+        ->and($output)->toStartWith('swerve: unknown command frobnicate')
         ->and($output)->not->toContain('PIE RAN')
         ->and($output)->not->toContain('installing');
 });
+
+it('says that PHP lacks pcntl, posix or sockets before it downloads anything', function () {
+    // Regression (blind test 4B): on php:8.3-cli without pcntl, swerve installed the extensions, then
+    // died with "Call to undefined function pcntl_exec()"
+    $bin = temp_path(true);
+    file_put_contents("$bin/php", "#!/bin/sh\nexit 0\n");
+    file_put_contents("$bin/pie", "#!/bin/sh\necho PIE RAN\nexit 1\n");
+    chmod("$bin/php", 0755);
+    chmod("$bin/pie", 0755);
+    $dir = temp_path(true);
+    file_put_contents("$dir/swerve.php", "<?php\n");
+    $process = proc_open([PHP_BINARY, '-n', __DIR__ . '/../bin/swerve.php'], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $dir, ['COMPOSER_RUNTIME_BIN_DIR' => $bin, 'PATH' => getenv('PATH')]);
+    $output  = stream_get_contents($pipes[1]);
+    fclose($pipes[1]);
+    $lacks = array_values(array_filter(['pcntl', 'posix', 'sockets'], fn ($e) => !in_array($e, explode("\n", (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -n -m')), true)));
+    expect(proc_close($process))->toBe(1)
+        ->and($output)->toStartWith("swerve: needs PHP's " . implode(' and ', $lacks) . ' extension')
+        ->and($output)->toContain('docker-php-ext-install ' . implode(' ', $lacks))
+        ->and(substr_count(trim($output), "\n"))->toBe(0)
+        ->and($output)->not->toContain('PIE RAN');
+})->skip(fn () => !array_diff(['pcntl', 'posix', 'sockets'], explode("\n", (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -n -m'))), 'this PHP has pcntl, posix and sockets built in');
