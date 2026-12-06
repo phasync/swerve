@@ -106,3 +106,40 @@ it('writes the Dockerfile docs/production.md shows: the same instructions, the P
     ));
     expect($steps($doc[1]))->toBe($steps((string) file_get_contents("$dir/Dockerfile")));
 });
+
+it('writes the swerve.php of examples/frameworks/ in a Laravel, Symfony or Slim project, and says which it detected', function (string $package, string $name, array $files, string $hint) {
+    $dir = temp_path(true);
+    file_put_contents("$dir/composer.json", json_encode(['require' => ['php' => '^8.3', $package => '*']]));
+    [$code, $output] = swerve_init($dir);
+    $example = __DIR__ . '/../examples/frameworks/' . strtolower($name);
+    expect($code)->toBe(0, $output)
+        ->and($output)->toContain("Detected $name ($package in composer.json)")->toContain($hint);
+    foreach ($files as $file) {
+        expect(file_get_contents("$dir/$file"))->toBe(file_get_contents("$example/$file"));
+    }
+    // the framework's own README and front controller are not ours to add; the Dockerfile still is
+    expect("$dir/Dockerfile")->toBeFile()->and("$dir/.dockerignore")->toBeFile()->and("$dir/README.md")->not->toBeFile();
+    if ('Slim' !== $name) {
+        expect("$dir/public/index.php")->not->toBeFile();
+    }
+})->with([
+    'Laravel' => ['laravel/framework', 'Laravel', ['swerve.php'], 'composer require laravel/octane'],
+    'Symfony' => ['symfony/framework-bundle', 'Symfony', ['swerve.php'], 'Next: vendor/bin/swerve'],
+    'Slim'    => ['slim/slim', 'Slim', ['swerve.php', 'app.php', 'public/index.php'], 'app.php is an example'],
+]);
+
+it('keeps a framework project\'s own files, and leaves a plain project as it was', function () {
+    $dir = temp_path(true);
+    file_put_contents("$dir/composer.json", json_encode(['require' => ['laravel/framework' => '*', 'laravel/octane' => '*']]));
+    file_put_contents("$dir/swerve.php", "<?php // mine\n");
+    [, $output] = swerve_init($dir);
+    expect(file_get_contents("$dir/swerve.php"))->toBe("<?php // mine\n")
+        ->and($output)->toContain('kept  swerve.php (it exists)')->not->toContain('laravel/octane:');
+
+    $plain = temp_path(true);
+    file_put_contents("$plain/composer.json", json_encode(['require' => ['phasync/swerve' => '*']]));
+    [, $output] = swerve_init($plain);
+    expect($output)->not->toContain('Detected')
+        ->and(file_get_contents("$plain/swerve.php"))->toContain("Swerve::accept('public/', 'public/index.php')")
+        ->and("$plain/README.md")->toBeFile();
+});

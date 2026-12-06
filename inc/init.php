@@ -5,6 +5,10 @@
  * requires phasync/swerve): swerve.php, public/index.php, a Dockerfile that builds an image with
  * the extensions already installed, .dockerignore and a README. A file that exists is kept as it
  * is, never overwritten.
+ *
+ * In an existing Laravel, Symfony or Slim project (by its composer.json's require), swerve.php is
+ * instead the one in examples/frameworks/ that keeps the framework booted in each worker, with that
+ * directory's other files (Slim's app.php and public/index.php), the Dockerfile and .dockerignore.
  */
 
 return static function (string $dir): int {
@@ -18,6 +22,17 @@ return static function (string $dir): int {
     $apcu = '8.6' === $php
         ? "# APCu (optional: Swerve::cache(), publish/subscribe) has no release that builds on PHP 8.6 yet;\n# see Swerve's docs/getting-started.md for building it from its master branch.\n"
         : "# APCu (optional: Swerve::cache(), publish/subscribe). The php:8.6 images have no pecl: changing\n# FROM to 8.6 by hand, drop this line (see Swerve's docs/getting-started.md)\nRUN pecl install apcu && docker-php-ext-enable apcu\n";
+
+    // An existing framework project: the swerve.php of examples/frameworks/<name>, the same files
+    // docs/applications.md shows and frameworks.yml serves a page with
+    $require   = (\json_decode((string) \file_get_contents("$dir/composer.json"), true) ?: [])['require'] ?? [];
+    $framework = null;
+    foreach (['laravel/framework' => 'Laravel', 'symfony/framework-bundle' => 'Symfony', 'slim/slim' => 'Slim'] as $package => $name) {
+        if (isset($require[$package])) {
+            $framework = [$name, $package];
+            break;
+        }
+    }
 
     $files = [
         'swerve.php' => <<<'PHP'
@@ -109,6 +124,18 @@ return static function (string $dir): int {
             MD,
     ];
 
+    if (null !== $framework) {
+        [$name, $package] = $framework;
+        $example = \dirname(__DIR__) . '/examples/frameworks/' . \strtolower($name);
+        echo "Detected $name ($package in composer.json): swerve.php keeps it booted in each worker (examples/frameworks/" . \strtolower($name) . ").\n";
+        $files = \array_intersect_key($files, ['Dockerfile' => 1, '.dockerignore' => 1]);
+        $it    = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($example, \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $file) {
+            $files[\substr($file->getPathname(), \strlen($example) + 1)] = (string) \file_get_contents($file->getPathname());
+        }
+        \ksort($files);
+    }
+
     $kept = [];
     foreach ($files as $name => $content) {
         $path = "$dir/$name";
@@ -123,6 +150,12 @@ return static function (string $dir): int {
     }
     foreach ($kept as $name) {
         echo "  kept  $name (it exists)\n";
+    }
+    if ('Laravel' === ($framework[0] ?? null) && !isset($require['laravel/octane'])) {
+        echo "Laravel's swerve.php uses Octane's reset listeners: composer require laravel/octane (its servers and octane:install are not needed)\n";
+    }
+    if ('Slim' === ($framework[0] ?? null) && !\in_array('app.php', $kept, true)) {
+        echo "app.php is an example: make it return your Slim application\n";
     }
     echo "Next: vendor/bin/swerve --workers=2, then open http://127.0.0.1:8080\n";
 

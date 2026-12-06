@@ -107,7 +107,8 @@ vendor/bin/swerve -S public          # or serve a directory as php -S does: Word
 ```
 
 From the next release, `vendor/bin/swerve init` writes a new project for you instead: `swerve.php`,
-`public/index.php`, a Dockerfile and a README, only files that don't exist yet (0.3.0, which
+`public/index.php`, a Dockerfile and a README, only files that don't exist yet; in a Laravel, Symfony
+or Slim project, the `swerve.php` that keeps the framework booted instead (0.3.0, which
 `composer require` installs today, says "unknown command"). Its Dockerfile builds an image with the
 extensions installed as it builds: `docker build -t my-app . && docker run -p 8080:8080 my-app`.
 [CHANGELOG.md](CHANGELOG.md) lists what is on main and not yet released.

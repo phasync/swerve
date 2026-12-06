@@ -1,7 +1,8 @@
 # Frameworks booted once per worker
 
 Each directory holds the `swerve.php` that keeps one framework loaded in the worker between
-requests. Copy it into the root of your project, next to `vendor/`, and run:
+requests. From the next release, `vendor/bin/swerve init` writes it into your project when it
+recognises the framework. Until then, copy it into the root of your project, next to `vendor/`, and run:
 
 ```bash
 vendor/bin/swerve swerve.php

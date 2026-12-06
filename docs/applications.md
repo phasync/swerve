@@ -102,7 +102,10 @@ settings, the same route both ways):
 | Slim 4.15 | 1,071 requests/s | 6,617 requests/s |
 
 Booting once needs a framework that resets its own request state between requests. The three
-below do, and their `swerve.php` is in [`examples/frameworks`](../examples/frameworks). Each
+below do, and their `swerve.php` is in [`examples/frameworks`](../examples/frameworks). From the
+next release, `vendor/bin/swerve init` in a Laravel, Symfony or Slim project writes it for you:
+it recognises the framework from `composer.json` (`laravel/framework`, `symfony/framework-bundle`,
+`slim/slim`), says which it found, and, as always, keeps any file that already exists. Each
 serves one request at a time per worker:
 
 ```php
