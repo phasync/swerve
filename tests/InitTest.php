@@ -128,6 +128,22 @@ it('writes the swerve.php of examples/frameworks/ in a Laravel, Symfony or Slim 
     'Slim'    => ['slim/slim', 'Slim', ['swerve.php', 'app.php', 'public/index.php'], 'app.php is an example'],
 ]);
 
+it('ends with requiring laravel/octane when a Laravel project lacks it, and its swerve.php says so in one line', function () {
+    $dir = temp_path(true);
+    file_put_contents("$dir/composer.json", json_encode(['require' => ['laravel/framework' => '*']]));
+    [$code, $output] = swerve_init($dir);
+    expect($code)->toBe(0, $output)
+        ->and(trim($output))->toEndWith("Next: composer require laravel/octane (swerve.php uses its reset listeners; its servers and octane:install are not needed),\nthen vendor/bin/swerve --workers=2 and open http://127.0.0.1:8080");
+
+    // without Octane the worker stops at start with the fix, not with a class-not-found trace
+    $process = proc_open([PHP_BINARY, "$dir/swerve.php"], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $dir);
+    $stdout  = stream_get_contents($pipes[1]);
+    $stderr  = stream_get_contents($pipes[2]);
+    expect(proc_close($process))->toBe(1)
+        ->and($stdout)->toBe('')
+        ->and($stderr)->toBe("swerve.php: Laravel needs laravel/octane for its reset listeners: composer require laravel/octane\n");
+});
+
 it('keeps a framework project\'s own files, and leaves a plain project as it was', function () {
     $dir = temp_path(true);
     file_put_contents("$dir/composer.json", json_encode(['require' => ['laravel/framework' => '*', 'laravel/octane' => '*']]));
