@@ -1,0 +1,75 @@
+name: dev-main stack
+
+# The stack at its development heads resolves: phasync/swerve:dev-main together with the default
+# branch of each package it requires from this ecosystem. Each of those needs a branch alias that
+# satisfies swerve's constraint on it (phasync's said 2.0.x-dev while swerve needs ^2.1, and net had
+# none: blind test 4B). On changes to composer.json, weekly, and by hand; a scheduled failure is
+# reported once (the verdict job).
+on:
+  push:
+    branches: [main]
+    paths: [composer.json, .github/workflows/dev-main.yml]
+  pull_request:
+    paths: [composer.json, .github/workflows/dev-main.yml]
+  schedule:
+    - cron: '41 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'schedule' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Every ecosystem package swerve requires, at its development head (retried)
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ secrets.GITHUB_TOKEN }}"}}'
+        run: |
+          heads=$(jq -r '.require | to_entries[] | select(.key | test("^(phasync|charm|fiber-interop)/")) | .key' composer.json | while read -r p; do
+            branch=$(curl -sf --retry 3 "https://repo.packagist.org/p2/$p~dev.json" | jq -r --arg p "$p" '[.packages[$p][] | .version | select(test("^dev-(main|master)$"))][0] // "dev-main"')
+            echo "$p:$branch"
+          done)
+          echo "phasync/swerve:dev-main" $heads
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          echo '{"name": "test/dev-main", "minimum-stability": "dev", "prefer-stable": true}' > composer.json
+          for i in 1 2 3; do
+            composer require --no-install --no-interaction --ignore-platform-reqs phasync/swerve:dev-main $heads && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
+      - name: Passed
+        run: 'true'
+
+  # A scheduled run reports a problem once: its jobs do not fail the run (continue-on-error on
+  # schedule), and this fails only when they did not all pass and the last scheduled run's did.
+  # Every checked job ends with a step named "Passed", which runs only when all before it passed.
+  verdict:
+    if: always() && github.event_name == 'schedule'
+    needs: [resolve]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          passed() {  # run id: every job but this one passed (and reached its "Passed" step, if it has one)
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name != "verdict") | (.conclusion == "success" or .conclusion == "skipped") and ([.steps[] | select(.name == "Passed" and .conclusion != "success")] | length == 0)] | all' | grep -qx true
+          }
+          passed "$GITHUB_RUN_ID" && exit 0
+          wf=$(basename "${WORKFLOW_REF%@*}")
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?event=schedule&status=completed&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$prev" ] && ! passed "$prev"; then
+            echo "::warning::Still failing, as the last scheduled run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$prev) did, which reported it."
+            exit 0
+          fi
+          echo "::error::A job of this run failed (above). Later scheduled runs stay quiet while it keeps failing."
+          exit 1
