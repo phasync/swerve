@@ -7,9 +7,11 @@ phasync/swerve` refuses to install without them. APCu is optional: the first run
 it, and only `Swerve::cache()`, limits in the container and publish/subscribe need it (they say so
 when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
 
-Any patch release works; PHP 8.3.36, 8.4.27, 8.5.12 and later are recommended: before them, PHP
-can leave state behind after a memory-exhaustion error, and a worker's next requests may then not
-run their shutdown functions (Swerve says so as it starts). On PHP 8.3.0-8.3.35 and 8.4.0-8.4.26,
+With the current releases (Swerve 0.3.0 with ext-swerve 0.1.0), PHP 8.3 needs 8.3.36 or later:
+on 8.3.0 to 8.3.35 a form POST ends the worker (`undefined symbol: sapi_read_post_data` in the log),
+which ext-swerve 0.1.1 fixes. PHP 8.4, 8.5 and 8.6 work on any patch release. PHP 8.3.36, 8.4.27, 8.5.12 and later are recommended: before them,
+PHP can leave state behind after a memory-exhaustion error, and a worker's next requests may then not
+run their shutdown functions (from the next release, Swerve says so as it starts). On PHP 8.3.0-8.3.35 and 8.4.0-8.4.26,
 PHP's own stat cache can also answer stale results right after a write; Swerve's stat cache answers
 as PHP does, no better.
 
@@ -42,15 +44,25 @@ lifecycles), and installs them into the project the first time it starts, as pre
 system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-phasync` and
 `pie install phasync/ext-swerve`.
 
+GitHub allows 60 anonymous API requests an hour per IP address, and the first start uses a few
+to install the extensions. Behind a shared address (an office, CI, a cloud host), give Composer and
+PIE a GitHub token first (any token, no scopes needed: https://github.com/settings/tokens):
+
+```bash
+composer config -g github-oauth.github.com <token>
+# or, for one command: COMPOSER_AUTH='{"github-oauth":{"github.com":"<token>"}}' vendor/bin/swerve
+```
+
 ## Install
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve init     # for a new project (next release; see below)
 ```
 
-`swerve init` (new in the next release: with 0.3.0, write `swerve.php` as below) writes a project
-that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
+Then serve a directory as below, or write a `swerve.php` (below) and run `vendor/bin/swerve`.
+
+From the next release, `vendor/bin/swerve init` writes a new project for you (0.3.0 says "unknown
+command"): it writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
 official PHP image, pcntl, sockets and APCu, and the extensions installed as the image builds),
 `.dockerignore` and a `README.md`. A file that already exists is kept as it is. `vendor/bin/swerve`
 then serves it on `http://127.0.0.1:8080`.
