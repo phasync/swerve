@@ -240,6 +240,24 @@ it('replaces a worker that was killed, with APCu or without', function (array $p
     'no APCu (the master forgets no shared log)' => [['-d', 'apc.enabled=0']],
 ]);
 
+it('runs a request once when the worker that took it dies: its client sees the connection close, no other worker serves it again', function () {
+    [, $addr, $log] = accept_start('started.php', 2);
+    $file   = temp_path();
+    $stream = native_connect($addr);
+    fwrite($stream, "GET /hold?file=" . rawurlencode($file) . " HTTP/1.1\r\nHost: test\r\n\r\n");
+    for ($deadline = microtime(true) + 5; '' === trim((string) file_get_contents($file)) && microtime(true) < $deadline;) {
+        usleep(20000);
+    }
+    $pid = (int) file_get_contents($file);
+    expect($pid)->toBeGreaterThan(0, (string) file_get_contents($log));
+    posix_kill($pid, SIGKILL);
+    stream_set_timeout($stream, 5);
+    expect(fread($stream, 8192))->toBe('');                 // closed, without a response
+    usleep(1500000);                                       // a replacement worker, had it been handed on again
+    expect(file($file, FILE_IGNORE_NEW_LINES))->toBe([(string) $pid])
+        ->and(accept_request(native_connect($addr), '/')['body'])->not->toBe((string) $pid);
+});
+
 it('gives a closure handler the request body through php://input and $_POST', function () {
     [, $addr] = accept_start('body.php', 1);
     $conn     = native_connect($addr);

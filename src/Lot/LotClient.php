@@ -27,7 +27,10 @@ use Swerve\Util\ObjectPoolTrait;
  *
  * - worker 'H': a lifecycle starts. The master forgets the ask of the one before and answers
  *   'h', after any connection it sent to that one: those are this lifecycle's to serve; or 's'
- *   when the worker is stopping: it exits without running the application.
+ *   when the worker is stopping: it exits without running the application. A master that takes
+ *   'A' says so with the answer ('hA', 'sA'): a worker acknowledges only to one that does, since
+ *   a master from before 'A' fails on it (a worker started by a reload loads swerve's code
+ *   anew, so after an upgrade in place it may be newer than its master).
  * - worker 'N': next, please. The master answers 'C' with a connection that has a request
  *   waiting, as soon as it has one; or 'S' (the server shuts down) or 'L' (a reload replaces
  *   this worker): the worker stops, see {@see LotClient::stop()}.
@@ -126,6 +129,9 @@ final class LotClient
     /** When the last warning that the limit was reached was logged. */
     private float $shortLogged = 0;
 
+    /** Whether the master takes 'A' for the connections it sends, as its answer to 'H' said. */
+    private bool $acks = false;
+
     /** Why this worker stops, once the master said so. */
     private ?StopReason $stopping = null;
 
@@ -166,14 +172,22 @@ final class LotClient
     {
         self::send($this->socket, 'H');
         // Before the answer: what the master sent the lifecycle before, a connection to serve, or
-        // the stop that its ask got
-        while (!\in_array([$type, $conn] = $this->receiveOrFail(), [['h', null], ['s', null]], true)) {
+        // the stop that its ask got; taken once the answer says whether the master takes 'A'
+        $early = 0;
+        while (true) {
+            [$type, $conn] = $this->receiveOrFail();
             if ('C' === $type[0]) {
                 $this->stash[] = [\socket_export_stream($conn), \substr($type, 1)];
-                self::send($this->socket, 'A');
+                ++$early;
+            } elseif (null === $conn && ('h' === $type[0] || 's' === $type[0])) {
+                break;
             }
         }
-        if ('s' === $type) {
+        $this->acks = 'A' === ($type[1] ?? '');
+        for (; $this->acks && $early > 0; --$early) {
+            self::send($this->socket, 'A');
+        }
+        if ('s' === $type[0]) {
             foreach ($this->stash as [$conn, $read]) {
                 $this->giveBack($conn, '' === $read ? 'R' : "P$read");
             }
@@ -521,7 +535,7 @@ final class LotClient
                     throw new \UnexpectedValueException("The master answered '$type[0]' to a worker's ask");
                 }
                 $this->stash[] = [\socket_export_stream($conn), \substr($type, 1)];
-                self::send($this->socket, 'A'); // taken: the master lets go of it
+                $this->acks && self::send($this->socket, 'A'); // taken: the master lets go of it
                 phasync::raiseFlag($this);
             }
         } finally {
