@@ -151,13 +151,16 @@ return static function (string $dir): int {
     foreach ($kept as $name) {
         echo "  kept  $name (it exists)\n";
     }
-    if ('Laravel' === ($framework[0] ?? null) && !isset($require['laravel/octane'])) {
-        echo "Laravel's swerve.php uses Octane's reset listeners: composer require laravel/octane (its servers and octane:install are not needed)\n";
-    }
     if ('Slim' === ($framework[0] ?? null) && !\in_array('app.php', $kept, true)) {
         echo "app.php is an example: make it return your Slim application\n";
     }
-    echo "Next: vendor/bin/swerve --workers=2, then open http://127.0.0.1:8080\n";
+    if ('Laravel' === ($framework[0] ?? null) && !isset($require['laravel/octane'])) {
+        // last, where it is seen: without it swerve.php stops at start, also in the Docker image
+        echo "Next: composer require laravel/octane (swerve.php uses its reset listeners; its servers and octane:install are not needed),\n";
+        echo "then vendor/bin/swerve --workers=2 and open http://127.0.0.1:8080\n";
+    } else {
+        echo "Next: vendor/bin/swerve --workers=2, then open http://127.0.0.1:8080\n";
+    }
 
     return 0;
 };

@@ -16,7 +16,7 @@ PHP's own stat cache can also answer stale results right after a write; Swerve's
 as PHP does, no better.
 
 ```bash
-# Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in. git and unzip:
+# Official Docker images php:8.3-cli, php:8.4-cli and php:8.5-cli (php:8.6-cli: see below); posix is built in. git and unzip:
 # Composer and PIE need them to download and unpack packages
 apt-get update && apt-get install -y git unzip
 docker-php-ext-install pcntl sockets
@@ -61,13 +61,15 @@ composer require phasync/swerve
 
 Then serve a directory as below, or write a `swerve.php` (below) and run `vendor/bin/swerve`.
 
-From the next release, `vendor/bin/swerve init` writes a new project for you (0.3.0 says "unknown
-command"): it writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
+From the next release, `vendor/bin/swerve init` writes a new project for you (0.3.0 doesn't have it yet:
+it installs the extensions, then says "swerve: init not found" and prints its usage): it writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
 official PHP image, pcntl, sockets and APCu, and the extensions installed as the image builds),
 `.dockerignore` and a `README.md`. A file that already exists is kept as it is. `vendor/bin/swerve`
 then serves it on `http://127.0.0.1:8080`. In a Laravel, Symfony or Slim project it recognises the
 framework from `composer.json`, says so, and writes the `swerve.php` of
-[Running an existing application](applications.md#boot-once) instead of the plain one.
+[Running an existing application](applications.md#boot-once) instead of the plain one. Laravel's
+needs `composer require laravel/octane` first (init ends with that line); without it `swerve.php`
+stops at start and says so, also in the Docker image.
 
 See [Production](production.md#ext-phasync-and-ext-swerve) for the extensions in a Docker build or CI.
 
