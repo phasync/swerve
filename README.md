@@ -106,6 +106,7 @@ worker per CPU thread; `--workers=2` is plenty to try it out.
 
 `swerve.php` decides how many requests a worker serves at once:
 
+<!-- not run: three ways to write the loop; $app is your application -->
 ```php
 <?php // swerve.php
 use Swerve\Swerve;

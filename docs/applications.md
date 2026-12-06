@@ -10,6 +10,7 @@ vendor/bin/swerve -S public --http=0.0.0.0:8080
 
 or, as a `swerve.php` (the same thing, with room for [more](bootstrap.md)):
 
+<!-- not run: public/index.php is your application -->
 ```php
 <?php // swerve.php
 
@@ -128,6 +129,7 @@ Octane for them. Its servers and `octane:install` are not used:
 composer require laravel/octane
 ```
 
+<!-- as examples/frameworks/laravel/swerve.php -->
 ```php
 <?php // swerve.php
 
@@ -161,6 +163,7 @@ under Octane.
 The kernel resets every service tagged `kernel.reset` (any `ResetInterface`) between main
 requests, which is what FrankenPHP's and RoadRunner's worker modes rely on:
 
+<!-- as examples/frameworks/symfony/swerve.php -->
 ```php
 <?php // swerve.php
 
@@ -191,6 +194,7 @@ A PSR-15 application's `handle()` takes the `ServerRequestInterface` and returns
 which is the handler `Swerve::accept()` takes. Build the application in a file of its own, so the
 same application runs under php-fpm or `swerve -S` through `public/index.php`:
 
+<!-- as examples/frameworks/slim/swerve.php -->
 ```php
 <?php // swerve.php
 

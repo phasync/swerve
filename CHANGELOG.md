@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Docs: every complete `swerve.php` in README.md and docs/ runs in CI and must answer `GET /` (`tests/DocsTest.php`, whose header has the conventions); the framework blocks of docs/applications.md must be `examples/frameworks/*/swerve.php`, which a new workflow runs in a new Laravel, Symfony and Slim project each and requests a page from. Getting started shows what the first `swerve.php` answers.
 - On PHP 8.3 (and 8.4 before 8.4.24, 8.5 before 8.5.9) a WebSocket moved to a WebSocket worker never answered: `socket_sendmsg()` passed fd 0 instead of the connection for a `Socket` object in `SCM_RIGHTS` (php-src e463914), so the WebSocket worker got its own stdin. Connections now go between processes as streams. The PHP 8.3 CI job is blocking again.
 
 - An application that fails before its first `Swerve::accept()` no longer leaves a master that says `Listening` while its workers run the failing `swerve.php` again and again (run_next()) and connections hang: the worker is stopped with `Worker 0 failed to start: ...`, and while no worker has started yet, swerve stops with `no worker has started: stopping` and exit status 1. `Listening on ...` is said once the first worker asks for a request. After a worker has started, one that fails to start is replaced as before, a second later.
