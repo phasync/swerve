@@ -173,6 +173,12 @@ final class SapiRequest
         }
     }
 
+    /** Whether the request running in this scope was upgraded: its connection is no longer a response's. */
+    public static function upgraded(): bool
+    {
+        return isset(self::$requests) && (self::$requests[\Scope::getCurrent()] ?? null)?->upgraded === true;
+    }
+
     /**
      * Complete the response of the request running in this scope, while its code runs on (see
      * {@see \Swerve\Swerve::finishRequest()}). False outside a request, after upgrade(), or when

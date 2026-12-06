@@ -41,6 +41,9 @@ final class Psr7
         $headers  = $client->getRequestHeaders();
         $upgrade  = isset($headers['upgrade']) ? new UnbufferedStream() : null;
         $response = $app(self::request($client, $headers, $upgrade));
+        if (SapiRequest::upgraded()) {
+            return; // the handler called Swerve::upgrade() itself, and has had the connection: there is no response to send
+        }
         if (!$response instanceof ResponseInterface) {
             throw new \TypeError('A PSR-7 handler must return a ' . ResponseInterface::class . ', got ' . \get_debug_type($response));
         }

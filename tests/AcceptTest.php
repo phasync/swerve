@@ -205,6 +205,18 @@ it('upgrades on a PSR-7 101 response: the request body is what the client sends 
     expect(native_closed($conn))->toBeTrue();
 });
 
+it('lets a PSR-7 handler upgrade with Swerve::upgrade(): what it returns afterwards is not sent, and nothing is logged', function () {
+    [, $addr, $log] = accept_start('psr7.php', 1);
+    $conn           = ws_connect($addr);
+    ws_send($conn, 0x1, 'hi');
+    expect(ws_read($conn))->toBe([0x1, 'echo: hi']);
+    ws_send($conn, 0x8, pack('n', 1000));
+    expect(ws_read($conn)[0])->toBe(0x8)
+        ->and(native_closed($conn))->toBeTrue()
+        ->and(accept_request(native_connect($addr), '/after')['body'])->toBe('psr7 /after ');
+    ws_clean($log);
+});
+
 it('upgrades on a PSR-7 101 response in a swerve.php that accepts once, the run going on with the connection', function () {
     [, $addr] = accept_start('psr7once.php', 1);
     $conn     = native_connect($addr);

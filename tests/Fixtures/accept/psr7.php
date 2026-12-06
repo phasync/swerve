@@ -17,6 +17,16 @@ while (Swerve\Swerve::accept(null, function (ServerRequestInterface $request) us
 
         return $factory->createResponse(101)->withHeader('Connection', 'Upgrade')->withHeader('Upgrade', 'shout')->withBody($out);
     }
+    if ('/ws' === $request->getUri()->getPath()) {
+        // A framework's controller upgrading itself: the response it returns afterwards is moot
+        Swerve\Swerve::upgrade(static function (Swerve\WebSocket $ws): void {
+            foreach ($ws as $message) {
+                $ws->send("echo: $message");
+            }
+        });
+
+        return $factory->createResponse(200);
+    }
     if ('/fatal' === $request->getUri()->getPath()) { // a fatal error, not an exception (#119)
         require __DIR__ . '/psr7-fatal.php';
     }
