@@ -1,7 +1,7 @@
 name: Framework examples
 
-# examples/frameworks/*: a new project of each framework, with this commit's swerve and the
-# example's swerve.php as its README says, started with vendor/bin/swerve and asked for a page.
+# examples/frameworks/*: a new project of each framework, with this commit's swerve; `swerve init`
+# detects the framework and writes the example's swerve.php; vendor/bin/swerve then serves a page.
 # Separate from CI (it installs each framework from Packagist): when the examples or swerve's
 # code change, weekly, and by hand. Only the downloads are retried; a scheduled run reports a
 # problem once (the verdict job).
@@ -50,8 +50,12 @@ jobs:
           composer config repositories.swerve '{"type": "path", "url": "${{ github.workspace }}", "options": {"symlink": false}}'
           composer config allow-plugins.charm/composer-pie true
           retry composer require -q --no-interaction phasync/swerve:@dev $extra
-          cp -r "$GITHUB_WORKSPACE/examples/frameworks/${{ matrix.framework }}/." .
-          mkdir -p public
+          # swerve init detects the framework from composer.json and writes examples/frameworks/<it>
+          vendor/bin/swerve init | tee init.log
+          grep -qi "^Detected ${{ matrix.framework }} " init.log
+          for f in $(cd "$GITHUB_WORKSPACE/examples/frameworks/${{ matrix.framework }}" && find . -type f); do
+            cmp "$GITHUB_WORKSPACE/examples/frameworks/${{ matrix.framework }}/$f" "$f"
+          done
           if [ "${{ matrix.framework }}" = symfony ]; then   # the skeleton has no page: one route
             mkdir -p src/Controller
             printf '%s\n' '<?php' 'namespace App\Controller;' \

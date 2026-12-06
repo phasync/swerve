@@ -65,7 +65,9 @@ From the next release, `vendor/bin/swerve init` writes a new project for you (0.
 command"): it writes a project that runs: `swerve.php`, `public/index.php`, a `Dockerfile` (the
 official PHP image, pcntl, sockets and APCu, and the extensions installed as the image builds),
 `.dockerignore` and a `README.md`. A file that already exists is kept as it is. `vendor/bin/swerve`
-then serves it on `http://127.0.0.1:8080`.
+then serves it on `http://127.0.0.1:8080`. In a Laravel, Symfony or Slim project it recognises the
+framework from `composer.json`, says so, and writes the `swerve.php` of
+[Running an existing application](applications.md#boot-once) instead of the plain one.
 
 See [Production](production.md#ext-phasync-and-ext-swerve) for the extensions in a Docker build or CI.
 
