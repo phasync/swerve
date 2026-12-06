@@ -23,9 +23,9 @@ function worker_letters_after(string $answer): array
     $next   = static function (float $timeout) use ($master, $socket): ?string {
         $r = [$master];
         $w = $e = null;
-        return stream_select($r, $w, $e, 0, (int) ($timeout * 1e6)) ? (LotClient::receive($master, $socket)[0] ?? null) : null;
+        return stream_select($r, $w, $e, 0, (int) ($timeout * 1e6)) ? (LotClient::receive($master, $socket, 64)[0] ?? null) : null;
     };
-    expect($next(5))->toBe('H');
+    expect($next(5))->toBe('HA');   // it says it acknowledges
     [$client, $server] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
     LotClient::send($socket, 'C', $server);   // sent to the lifecycle before, as the master may have
     LotClient::send($socket, $answer);
