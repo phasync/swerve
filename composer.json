@@ -1,6 +1,13 @@
 {
     "name": "phasync/swerve",
-    "description": "S(w)erve your long-running PHP applications from the CLI fast and efficiently.",
+    "description": "An application server for PHP, in PHP: every request concurrent, Server-Sent Events, WebSocket and publish/subscribe, and applications written for PHP-FPM run unchanged.",
+    "keywords": ["server", "application-server", "http", "websocket", "sse", "async", "fibers", "php-fpm"],
+    "homepage": "https://phasync.github.io/swerve/",
+    "support": {
+        "issues": "https://github.com/phasync/swerve/issues",
+        "source": "https://github.com/phasync/swerve",
+        "docs": "https://phasync.github.io/swerve/"
+    },
     "type": "library",
     "require": {
         "php": "^8.3",
