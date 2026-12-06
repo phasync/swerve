@@ -1,0 +1,112 @@
+name: Framework examples
+
+# examples/frameworks/*: a new project of each framework, with this commit's swerve and the
+# example's swerve.php as its README says, started with vendor/bin/swerve and asked for a page.
+# Separate from CI (it installs each framework from Packagist): when the examples or swerve's
+# code change, weekly, and by hand. Only the downloads are retried; a scheduled run reports a
+# problem once (the verdict job).
+on:
+  push:
+    branches: [main]
+    paths: [examples/frameworks/**, src/**, bin/**, inc/**, composer.json, .github/workflows/frameworks.yml]
+  pull_request:
+    paths: [examples/frameworks/**, src/**, bin/**, inc/**, composer.json, .github/workflows/frameworks.yml]
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  example:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        framework: [laravel, symfony, slim]
+    name: ${{ matrix.framework }}
+    env:   # the workflow's token: the shared runners' IPs reach GitHub's anonymous API limit
+      COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: pcntl, posix, sockets
+          coverage: none
+      - name: A new ${{ matrix.framework }} project with this commit's swerve (retried; it downloads)
+        run: |
+          retry() { for i in 1 2 3; do "$@" && return; [ $i = 3 ] && return 1; sleep 30; done; }
+          app="$RUNNER_TEMP/app"
+          case "${{ matrix.framework }}" in
+            laravel) retry composer create-project -q --no-interaction laravel/laravel "$app"; extra=laravel/octane ;;
+            symfony) retry composer create-project -q --no-interaction symfony/skeleton "$app"; extra= ;;
+            slim)    mkdir "$app" && echo '{}' > "$app/composer.json"; extra="slim/slim:^4 slim/psr7" ;;
+          esac
+          cd "$app"
+          composer config minimum-stability dev && composer config prefer-stable true
+          composer config repositories.swerve '{"type": "path", "url": "${{ github.workspace }}", "options": {"symlink": false}}'
+          composer config allow-plugins.charm/composer-pie true
+          retry composer require -q --no-interaction phasync/swerve:@dev $extra
+          cp -r "$GITHUB_WORKSPACE/examples/frameworks/${{ matrix.framework }}/." .
+          mkdir -p public
+          if [ "${{ matrix.framework }}" = symfony ]; then   # the skeleton has no page: one route
+            mkdir -p src/Controller
+            printf '%s\n' '<?php' 'namespace App\Controller;' \
+              'use Symfony\Component\HttpFoundation\Response;' 'use Symfony\Component\Routing\Attribute\Route;' \
+              'final class HelloController { #[Route("/hello/{name}")] public function __invoke(string $name): Response { return new Response("Hello, $name"); } }' \
+              > src/Controller/HelloController.php
+          fi
+      - name: vendor/bin/swerve swerve.php answers a request
+        working-directory: ${{ runner.temp }}/app
+        run: |
+          # the first start installs the extensions (downloads): its time is part of the wait
+          vendor/bin/swerve --workers=2 --http=127.0.0.1:8080 swerve.php > swerve.log 2>&1 &
+          swerve=$!
+          case "${{ matrix.framework }}" in
+            laravel) path=/; expect=Laravel ;;
+            *)       path=/hello/CI; expect='Hello, CI' ;;
+          esac
+          code=
+          for i in $(seq 1 180); do
+            code=$(curl -s -m 10 -o body.txt -w '%{http_code}' "http://127.0.0.1:8080$path") && [ "$code" = 200 ] && break
+            sleep 1
+          done
+          kill $swerve; wait $swerve || true
+          cat swerve.log
+          echo "GET $path: $code"; head -c 300 body.txt; echo
+          test "$code" = 200
+          grep -q "$expect" body.txt
+          if grep -E 'error|critical' swerve.log; then exit 1; fi
+      - name: Passed
+        run: 'true'
+
+  # A scheduled run reports a problem once: its jobs do not fail the run (continue-on-error on
+  # schedule), and this fails only when they did not all pass and the last scheduled run's did.
+  # Every checked job ends with a step named "Passed", which runs only when all before it passed.
+  verdict:
+    if: always() && github.event_name == 'schedule'
+    needs: [example]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          passed() {  # run id: every job but this one passed (and reached its "Passed" step, if it has one)
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name != "verdict") | (.conclusion == "success" or .conclusion == "skipped") and ([.steps[] | select(.name == "Passed" and .conclusion != "success")] | length == 0)] | all' | grep -qx true
+          }
+          passed "$GITHUB_RUN_ID" && exit 0
+          wf=$(basename "${WORKFLOW_REF%@*}")
+          prev=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?event=schedule&status=completed&per_page=1" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$prev" ] && ! passed "$prev"; then
+            echo "::warning::Still failing, as the last scheduled run ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$prev) did, which reported it."
+            exit 0
+          fi
+          echo "::error::A job of this run failed (above). Later scheduled runs stay quiet while it keeps failing."
+          exit 1

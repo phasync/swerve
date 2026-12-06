@@ -88,6 +88,13 @@ while (Swerve::accept(null, function () {
 }
 ```
 
+`vendor/bin/swerve` runs it, and `curl http://127.0.0.1:8080/` gets:
+
+<!-- output -->
+```
+Hello, World
+```
+
 With a `public/` directory (`mkdir public`), `Swerve::accept('public/', ...)` serves its files as
 they are and calls the handler for the rest.
 

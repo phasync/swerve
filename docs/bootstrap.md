@@ -9,6 +9,7 @@ worker's whole life, so everything it does before the loop happens once per work
   (`phasync::go()`, `phasync::service()`);
 - servers of your own: extra listening sockets, accepted in coroutines next to the HTTP server.
 
+<!-- not run: an outline; App, config.php and MemcachedServer are your own -->
 ```php
 <?php // swerve.php
 

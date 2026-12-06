@@ -16,3 +16,6 @@ vendor/bin/swerve swerve.php
 Each `swerve.php` serves one request at a time per worker, so a request never shares the
 application with another. [Running an existing application](../../docs/applications.md#boot-once)
 explains why, what boot-once needs from your own code, and the measurements.
+
+CI ([frameworks.yml](../../.github/workflows/frameworks.yml)) does this for each one with a new
+project of the framework, weekly and when swerve changes, and requests a page.
