@@ -388,7 +388,8 @@ final class Lot
         $this->greeted[$worker] = true;
         $this->withdraw($worker);
         unset($this->upgrading[$worker]);
-        LotClient::send($worker, isset($this->stopping[$worker]) || $this->closed ? 's' : 'h');
+        // 'A' along: this master takes acknowledgements (see LotClient)
+        LotClient::send($worker, isset($this->stopping[$worker]) || $this->closed ? 'sA' : 'hA');
     }
 
     private function withdraw(\Socket $worker): void
