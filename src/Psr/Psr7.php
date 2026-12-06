@@ -13,6 +13,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use Swerve\ClientRequest;
 use Swerve\Http\SapiRequest;
 use Swerve\Swerve;
+use Swerve\WebSocket;
+use Swerve\WebSocketResponse;
 
 /**
  * Serves an exchange under sapi() with a closure taking a PSR-7 ServerRequestInterface and
@@ -46,6 +48,12 @@ final class Psr7
         }
         if (!$response instanceof ResponseInterface) {
             throw new \TypeError('A PSR-7 handler must return a ' . ResponseInterface::class . ', got ' . \get_debug_type($response));
+        }
+        if ($response instanceof WebSocketResponse && 101 === $response->getStatusCode()) {
+            $headers = $response->getHeaders();
+            Swerve::upgrade(static fn (ClientRequest $client) => WebSocket::upgrade($client, $headers, $response->callback, $response->maxMessage));
+
+            return;
         }
         if (101 === $response->getStatusCode()) {
             if (null === $upgrade) {

@@ -408,7 +408,8 @@ final class WebSocket implements \IteratorAggregate
     public static function upgrade(ClientRequest $request, array $headers, callable $callback, int $maxMessage = self::MAX_MESSAGE): void
     {
         $request->sendResponseHeaders(101, $headers);
-        self::run($request, $callback, self::subprotocolOf($headers), $maxMessage, \array_change_key_case($headers)['sec-websocket-extensions'] ?? null);
+        $extensions = \array_change_key_case($headers)['sec-websocket-extensions'] ?? null; // a list from PSR-7 headers
+        self::run($request, $callback, self::subprotocolOf($headers), $maxMessage, \is_array($extensions) ? \implode(', ', $extensions) : $extensions);
     }
 
     /**

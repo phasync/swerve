@@ -17,6 +17,20 @@ while (Swerve\Swerve::accept(null, function (ServerRequestInterface $request) us
 
         return $factory->createResponse(101)->withHeader('Connection', 'Upgrade')->withHeader('Upgrade', 'shout')->withBody($out);
     }
+    if ('/wsr' === $request->getUri()->getPath()) {
+        // A framework's controller answering with a WebSocketResponse; the header stands for middleware
+        return Swerve\WebSocketResponse::from($request, static function (Swerve\WebSocket $ws): void {
+            foreach ($ws as $message) {
+                $ws->send("echo: $message");
+            }
+        })->withHeader('X-Middleware', 'seen');
+    }
+    if ('/wsr-refused' === $request->getUri()->getPath()) {
+        // Middleware answering something else: the handler never runs
+        return Swerve\WebSocketResponse::from($request, static function (Swerve\WebSocket $ws): void {
+            $ws->send('must not run');
+        })->withStatus(403);
+    }
     if ('/ws' === $request->getUri()->getPath()) {
         // A framework's controller upgrading itself: the response it returns afterwards is moot
         Swerve\Swerve::upgrade(static function (Swerve\WebSocket $ws): void {

@@ -83,6 +83,32 @@ serves the next request.
   so an idle connection holds no compression state. Messages sent shorter than `WebSocket::DEFLATE_FROM`
   (256 bytes) go uncompressed. No other extension is accepted.
 
+### From a PSR-15 application
+
+A framework's controller returns a `Swerve\WebSocketResponse` instead of upgrading itself, so the
+WebSocket begins after the middleware has finished with the request (the session written, the
+request logged) and only if the response that comes back is still the `101`:
+
+```php
+public function live(ServerRequestInterface $request): ResponseInterface
+{
+    $user = $request->getAttribute('user');   // take what the handler needs: it runs after this returns
+
+    return Swerve\WebSocketResponse::from($request, static function (Swerve\WebSocket $ws) use ($user): void {
+        foreach (Swerve::subscribe("user.$user") as $event) {
+            $ws->send($event);
+        }
+    });
+}
+```
+
+`from()` takes the arguments of `from()` above after the request (`subprotocols`, `origins`,
+`maxMessage`) and decides the handshake with `handshake()`: a request that is no valid WebSocket
+request gets the refusal as a plain response. Middleware may add headers to the `101` (a cookie),
+or replace it (a `403`), and then the handler never runs. `Swerve::upgrade()` called inside the
+controller works too, but holds the request, its middleware and its state for as long as the
+connection lasts; the response it returns afterwards is not sent.
+
 ### Building blocks
 
 For a bridge whose request is not a `ClientRequest` (PSR-15 middleware speaking WebSocket over a `101`

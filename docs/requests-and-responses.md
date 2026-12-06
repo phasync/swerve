@@ -79,6 +79,11 @@ the 101 goes out with the response's headers, the response body is copied to the
 it ends, and the request body is what the client sends after the 101. It needs a `swerve.php`
 that keeps calling `accept()`.
 
+A WebSocket is answered with `Swerve\WebSocketResponse::from($request, $handler)`: the handshake's
+`101`, or its refusal (426, 400, 403), as an ordinary response that middleware handles like any
+other. When what comes back through the middleware is still that `101`, the handler runs on the
+connection with swerve's `WebSocket` ([WebSockets](websocket.md#from-a-psr-15-application)).
+
 ## Static files
 
 `$staticPath` names a directory whose files are answered without the application: `/app.js` is

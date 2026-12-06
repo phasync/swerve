@@ -205,6 +205,38 @@ it('upgrades on a PSR-7 101 response: the request body is what the client sends 
     expect(native_closed($conn))->toBeTrue();
 });
 
+it('runs a PSR-7 WebSocketResponse after the middleware: its headers go out with the 101, the handler gets the WebSocket', function () {
+    [, $addr, $log] = accept_start('psr7.php', 1);
+    $conn           = native_connect($addr);
+    $key            = base64_encode(random_bytes(16));
+    // permessage-deflate offered, as browsers do: PSR-7 gives the agreed extension as a list
+    fwrite($conn, "GET /wsr HTTP/1.1\r\nHost: test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Extensions: permessage-deflate; client_max_window_bits\r\n\r\n");
+    $head = native_read_head($conn);
+    expect([$head['status'], $head['headers']['x-middleware'] ?? null, $head['headers']['sec-websocket-accept'] ?? null])
+        ->toBe([101, 'seen', base64_encode(sha1($key . '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true))])
+        ->and($head['headers']['sec-websocket-extensions'] ?? '')->toStartWith('permessage-deflate');
+    ws_send($conn, 0x1, 'hi');
+    expect(ws_read($conn))->toBe([0x1, 'echo: hi']);
+    ws_send($conn, 0x8, pack('n', 1000));
+    expect(ws_read($conn)[0])->toBe(0x8)
+        ->and(native_closed($conn))->toBeTrue();
+    ws_clean($log);
+});
+
+it('answers a WebSocketResponse that middleware turned into another status as that response, without running the handler', function () {
+    [, $addr, $log] = accept_start('psr7.php', 1);
+    $conn           = native_connect($addr);
+    fwrite($conn, "GET /wsr-refused HTTP/1.1\r\nHost: test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " . base64_encode(random_bytes(16)) . "\r\nSec-WebSocket-Version: 13\r\n\r\n");
+    expect(native_read_response($conn)['status'])->toBe(403)
+        ->and(accept_request(native_connect($addr), '/after')['body'])->toBe('psr7 /after ');
+    ws_clean($log);
+});
+
+it('refuses a request to a WebSocketResponse that is no WebSocket request with 426, as swerve does', function () {
+    [, $addr] = accept_start('psr7.php', 1);
+    expect(accept_request(native_connect($addr), '/wsr')['status'])->toBe(426);
+});
+
 it('lets a PSR-7 handler upgrade with Swerve::upgrade(): what it returns afterwards is not sent, and nothing is logged', function () {
     [, $addr, $log] = accept_start('psr7.php', 1);
     $conn           = ws_connect($addr);
