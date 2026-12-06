@@ -6,21 +6,22 @@
 
 `swerve: installing ext-phasync failed`, after PIE's "Could not authenticate against github.com":
 PIE looks the binary up through GitHub's API, which allows 60 requests an hour per IP address
-without a token, and an office, CI or cloud address shares that with everyone behind it.
-charm/composer-pie after 0.1.1 (its next release, or `charm/composer-pie:dev-main` now) then
-downloads the binary from the release's public URL, which that limit does not apply to; with 0.1.1,
-which `composer require phasync/swerve` installs today, give PIE a token as below. If that fails too, give PIE a GitHub token (any token, no scopes
-needed) and start again:
+without a token, and an office, CI or cloud address shares that with everyone behind it. Give PIE
+a GitHub token (any token, no scopes needed) and start again:
 
 ```bash
 COMPOSER_AUTH='{"github-oauth":{"github.com":"<token>"}}' vendor/bin/swerve
 # or once, for every project: composer config -g github-oauth.github.com <token>
-# (composer-pie after 0.1.1, or dev-main, also takes GITHUB_TOKEN=<token>)
 ```
 
+From the next release of charm/composer-pie (0.1.2; `charm/composer-pie:dev-main` now) no token
+is needed: when GitHub's API refuses, it downloads the binary from the release's public URL, which
+that limit does not apply to, and checks it against the release's SHA256SUMS. It also takes
+`GITHUB_TOKEN=<token>`.
+
 `The zip extension and unzip/7z commands are both missing` (the official Docker images): PIE
-cannot unpack the binary. `apt-get install -y unzip`, then start again; composer-pie after 0.1.1
-(dev-main now) unpacks it itself.
+cannot unpack the binary. `apt-get install -y unzip`, then start again. composer-pie 0.1.2
+unpacks it itself.
 
 Or install the extensions system-wide and leave the project out of it: `pie install
 phasync/ext-phasync` and `pie install phasync/ext-swerve` (with the same token, if need be).

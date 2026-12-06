@@ -110,17 +110,58 @@ restart. Logs go to the journal (`journalctl -u myapp`).
 
 ```dockerfile
 FROM php:8.4-cli
+
+# Swerve needs pcntl and sockets (posix is built in); unzip lets Composer and PIE unpack archives
+RUN apt-get update && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && docker-php-ext-install pcntl sockets
 # APCu is optional (Swerve::cache(), container limits, publish/subscribe); for php:8.6-cli see Getting started
-RUN docker-php-ext-install pcntl sockets && pecl install apcu && docker-php-ext-enable apcu
+RUN pecl install apcu && docker-php-ext-enable apcu
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
-COPY . .
+
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --no-autoloader
+# The extensions into the image, so a container does not download them as it starts
 RUN vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
+
+COPY . .
+RUN composer dump-autoload --no-dev --optimize
+
+EXPOSE 8080
 CMD ["vendor/bin/swerve", "--http=0.0.0.0:8080"]
 ```
 
+with a `.dockerignore` that keeps your own `vendor/` out of the image (the image has its own):
+
+```text
+vendor/
+.git/
+```
+
+This is the Dockerfile `vendor/bin/swerve init` writes from the next release, and it builds with
+either builder, the legacy one or BuildKit. Behind a busy IP address GitHub's API can refuse the
+anonymous download ("Could not authenticate against github.com"). From composer-pie 0.1.2,
+composer-pie then downloads the binaries from the release's public URL, checked against its
+SHA256SUMS. With 0.1.1, give the build a GitHub token as a BuildKit build secret, which stays out
+of the image (this needs `docker buildx`): replace the `RUN vendor/bin/pie install ...` line with
+
+```dockerfile
+RUN --mount=type=secret,id=github_token \
+    if [ -s /run/secrets/github_token ]; then \
+        export COMPOSER_AUTH="{\"github-oauth\":{\"github.com\":\"$(cat /run/secrets/github_token)\"}}"; \
+    fi \
+    && vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve
+```
+
+and build with `GITHUB_TOKEN=<token> docker build --secret id=github_token,env=GITHUB_TOKEN -t my-app .`.
+
 `docker stop` sends `SIGTERM` and waits 10 s by default, as long as swerve's `--grace`: give it
-`--time=20` (or `stop_grace_period: 20s` in compose), so swerve's own drain finishes first. The
-container's CPU count is what the default `--workers` sees.
+`--time=20` (or `stop_grace_period: 20s` in compose), so swerve's own drain finishes first. With
+0.3.0 the default `--workers` is the host's CPU count (56 on a large host), not the container's:
+pass `--workers` (e.g. `CMD ["vendor/bin/swerve", "--http=0.0.0.0:8080", "--workers=4"]`). From the
+next release the default follows the container's CPU limit (`docker --cpus`).
 
 ## nginx in front: TLS, and SSE through it
 

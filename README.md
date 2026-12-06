@@ -55,6 +55,10 @@ phasync/swerve` refuses to install without them. APCu is optional: the first run
 it, and only `Swerve::cache()`, limits in the container and publish/subscribe need it (they say so
 when it is missing). On macOS, run Swerve in Docker for now: it reads `/proc`.
 
+With the current releases (Swerve 0.3.0 with ext-swerve 0.1.0), PHP 8.3 needs 8.3.36 or later:
+on 8.3.0 to 8.3.35 a form POST ends the worker (`undefined symbol: sapi_read_post_data` in the log),
+which ext-swerve 0.1.1 fixes. PHP 8.4, 8.5 and 8.6 work on any patch release.
+
 ```bash
 # Official Docker image (php:8.3-cli to php:8.5-cli); posix is built in. git and unzip:
 # Composer and PIE need them to download and unpack packages
@@ -83,22 +87,29 @@ system-wide with [PIE](https://github.com/php/pie): `pie install phasync/ext-pha
 `pie install phasync/ext-swerve`. Behind a busy shared IP address, GitHub may refuse the
 anonymous download; see [Troubleshooting](docs/troubleshooting.md#the-first-start-cannot-install-the-extensions).
 
+GitHub allows 60 anonymous API requests an hour per IP address, and the first start uses a few
+to install the extensions. Behind a shared address (an office, CI, a cloud host), give Composer and
+PIE a GitHub token first (any token, no scopes needed: https://github.com/settings/tokens):
+
+```bash
+composer config -g github-oauth.github.com <token>
+# or, for one command: COMPOSER_AUTH='{"github-oauth":{"github.com":"<token>"}}' vendor/bin/swerve
+```
+
 ### Quick start
 
 ```bash
 composer require phasync/swerve
-vendor/bin/swerve init               # a new project: swerve.php, public/index.php, a Dockerfile, a README (next release*)
+# write swerve.php: the example at the top, saved in your project's root
 vendor/bin/swerve                    # run ./swerve.php; the first start installs the extensions
 vendor/bin/swerve --watch            # during development: reload when a PHP file changes
 vendor/bin/swerve -S public          # or serve a directory as php -S does: WordPress, Laravel's public/
 ```
 
-`swerve init` writes only files that don't exist yet. Its Dockerfile builds an image with the
+From the next release, `vendor/bin/swerve init` writes a new project for you instead: `swerve.php`,
+`public/index.php`, a Dockerfile and a README, only files that don't exist yet (0.3.0, which
+`composer require` installs today, says "unknown command"). Its Dockerfile builds an image with the
 extensions installed as it builds: `docker build -t my-app . && docker run -p 8080:8080 my-app`.
-
-\* `swerve init` comes with the next release; 0.3.0, which `composer require` installs today, says
-"unknown command". Until then, write `swerve.php` yourself (the example at the top, saved in your
-project's root) and run `vendor/bin/swerve`, or serve a directory with `vendor/bin/swerve -S public`.
 [CHANGELOG.md](CHANGELOG.md) lists what is on main and not yet released.
 
 It listens on `http://127.0.0.1:8080` (`--http=0.0.0.0:8080` for other machines) and starts one

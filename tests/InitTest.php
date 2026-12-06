@@ -93,3 +93,16 @@ it('writes a Dockerfile whose image serves with the extensions installed as it w
         exec("docker stop -t 2 $id 2>&1; docker rmi -f $tag 2>&1");
     }
 })->skip(!getenv('SWERVE_DOCKER_TEST'), 'builds a Docker image from the network: set SWERVE_DOCKER_TEST=1');
+
+it('writes the Dockerfile docs/production.md shows: the same instructions, the PHP version and APCu aside', function () {
+    // Regression (blind test 4A): the deploy page's Dockerfile had no unzip, no composer install and did not build
+    $dir = temp_path(true);
+    file_put_contents("$dir/composer.json", '{}');
+    swerve_init($dir);
+    preg_match('/^```dockerfile\n(.*?)^```/ms', (string) file_get_contents(__DIR__ . '/../docs/production.md'), $doc);
+    $steps = fn (string $dockerfile) => array_values(array_filter(
+        array_map('trim', explode("\n", $dockerfile)),
+        fn ($l) => '' !== $l && !str_starts_with($l, '#') && !str_starts_with($l, 'FROM ') && !str_contains($l, 'apcu'),
+    ));
+    expect($steps($doc[1]))->toBe($steps((string) file_get_contents("$dir/Dockerfile")));
+});
