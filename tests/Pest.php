@@ -887,3 +887,14 @@ function ws_closes(string $addr, int $count): array
 
     return json_decode((string) probe($addr, '/ws-closes'), true);
 }
+
+/**
+ * For `php -n`: the -d flags that load PHP's own pcntl, posix and sockets where they are shared
+ * modules, which swerve checks for before anything else.
+ */
+function php_own_ext_flags(): array
+{
+    $builtIn = explode("\n", (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -n -m'));
+
+    return array_merge(...array_map(fn ($e) => ['-d', "extension=$e"], array_values(array_diff(['pcntl', 'posix', 'sockets'], $builtIn))));
+}

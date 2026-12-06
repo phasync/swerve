@@ -240,6 +240,25 @@ it('replaces a worker that was killed, with APCu or without', function (array $p
     'no APCu (the master forgets no shared log)' => [['-d', 'apc.enabled=0']],
 ]);
 
+it('says what exit status 127 of a worker means (an extension built for another PHP release), and keeps serving', function () {
+    [, $addr, $log] = accept_start('exit127.php', 1);
+    $stream = native_connect($addr);
+    fwrite($stream, "GET /crash HTTP/1.1\r\nHost: test\r\n\r\n");
+    stream_set_timeout($stream, 5);
+    expect(fread($stream, 8192))->toBe('');
+    for ($deadline = microtime(true) + 5; !str_contains((string) file_get_contents($log), 'symbol lookup error') && microtime(true) < $deadline;) {
+        usleep(50000);
+    }
+    expect((string) file_get_contents($log))->toContain('Worker 0 exited (exit 127)')->toContain('Exit status 127 is a symbol lookup error')
+        ->toContain('vendor/bin/pie install phasync/ext-swerve');
+    $body = null;
+    for ($deadline = microtime(true) + 5; null === $body && microtime(true) < $deadline;) {
+        $body = probe($addr, '/');
+        null === $body && usleep(100000);
+    }
+    expect($body)->toBe('ok');
+});
+
 it('runs a request once when the worker that took it dies: its client sees the connection close, no other worker serves it again', function () {
     [, $addr, $log] = accept_start('started.php', 2);
     $file   = temp_path();

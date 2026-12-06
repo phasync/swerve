@@ -1,7 +1,9 @@
 name: swerve init Docker image
 
-# Builds the Dockerfile `swerve init` writes, with BuildKit and a GitHub token as a build secret,
-# runs the image and requests a page. Separate from CI (slow, and it downloads from the network):
+# Builds the Dockerfile `swerve init` writes with the legacy builder and no token (as on a Docker
+# without buildx; composer-pie falls back to the public release download), runs the image and requests
+# a page; and its commented BuildKit variant with a GitHub token as a build secret, which must stay out
+# of the image. Separate from CI (slow, and it downloads from the network):
 # when inc/init.php changes, weekly, and by hand. Only the downloads are retried; a scheduled run
 # reports a problem once (the verdict job).
 on:
@@ -36,25 +38,36 @@ jobs:
           mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
           echo '{"name": "test/app"}' > composer.json
           for i in 1 2 3; do
-            composer require -q --no-interaction --ignore-platform-reqs phasync/swerve && break
+            # composer-pie main: the public-URL fallback a build without a token relies on (0.1.2)
+            composer require -q --no-interaction --ignore-platform-reqs phasync/swerve charm/composer-pie:dev-main && break
             [ $i = 3 ] && exit 1; sleep 30
           done
           php "$GITHUB_WORKSPACE/bin/swerve.php" init
-      - name: docker buildx build with the token as a build secret (retried; it downloads)
+      - name: docker build with the legacy builder, no token (retried; it downloads)
+        run: |
+          cd "$RUNNER_TEMP/app"
+          grep -q '^RUN --mount' Dockerfile && { echo "the Dockerfile needs BuildKit"; exit 1; }
+          for i in 1 2 3; do
+            DOCKER_BUILDKIT=0 docker build -t swerve-init-app . && break
+            [ $i = 3 ] && exit 1; sleep 60
+          done
+      - name: The commented BuildKit variant, with the token as a build secret (retried)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd "$RUNNER_TEMP/app"
+          sed -e '/^RUN vendor\/bin\/pie install/d' -e '/^# RUN --mount/,/^#     && vendor/s/^# //' Dockerfile > Dockerfile.secret
+          grep -q '^RUN --mount=type=secret,id=github_token' Dockerfile.secret
           for i in 1 2 3; do
-            docker buildx build --load --secret id=github_token,env=GITHUB_TOKEN -t swerve-init-app . && break
+            docker buildx build --load -f Dockerfile.secret --secret id=github_token,env=GITHUB_TOKEN -t swerve-init-secret . && break
             [ $i = 3 ] && exit 1; sleep 60
           done
       - name: The token is not in the image
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if docker save swerve-init-app | grep -a -q -F "$GITHUB_TOKEN"; then echo "token in the image"; exit 1; fi
-          if docker history --no-trunc swerve-init-app | grep -q -F "$GITHUB_TOKEN"; then echo "token in the history"; exit 1; fi
+          if docker save swerve-init-secret | grep -a -q -F "$GITHUB_TOKEN"; then echo "token in the image"; exit 1; fi
+          if docker history --no-trunc swerve-init-secret | grep -q -F "$GITHUB_TOKEN"; then echo "token in the history"; exit 1; fi
       - name: The image serves
         run: |
           docker run -d --name app -p 127.0.0.1:8080:8080 swerve-init-app

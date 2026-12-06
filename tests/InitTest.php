@@ -22,8 +22,11 @@ it('writes swerve.php, public/index.php, a Dockerfile, .dockerignore and a READM
     expect(file_get_contents("$dir/Dockerfile"))->toContain('FROM php:' . max('8.3', min('8.6', PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION)) . '-cli')
         ->toContain('docker-php-ext-install pcntl sockets')
         ->toContain('vendor/bin/pie install phasync/ext-phasync && vendor/bin/pie install phasync/ext-swerve')
-        ->toContain('--mount=type=secret,id=github_token');
-    expect(file_get_contents("$dir/README.md"))->toContain('--secret id=github_token,env=GITHUB_TOKEN')->toContain('--workers=2');
+        // the legacy builder refuses RUN --mount: the BuildKit variant with a token is there, commented
+        ->not->toMatch('/^RUN --mount/m')->toContain('# RUN --mount=type=secret,id=github_token')
+        ->not->toContain('# syntax=');
+    expect(file_get_contents("$dir/README.md"))->toContain('--secret id=github_token,env=GITHUB_TOKEN')->toContain('--workers=2')
+        ->toContain('either builder');
     exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg("$dir/swerve.php") . ' && ' . escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg("$dir/public/index.php"), $out, $lint);
     expect($lint)->toBe(0);
 });
@@ -64,12 +67,13 @@ it('writes a project that serves', function () {
     expect($body)->toBe("Hello, init!\n", (string) file_get_contents($log));
 });
 
-// Builds the image (from the released packages on Packagist and the official PHP image) and
-// serves from it: network and minutes, so only with SWERVE_DOCKER_TEST=1
+// Builds the image (from the released packages on Packagist, composer-pie's main, and the official PHP
+// image) with whichever builder docker has (the legacy one included) and serves from it: network and minutes, so only with SWERVE_DOCKER_TEST=1
 it('writes a Dockerfile whose image serves with the extensions installed as it was built', function () {
     $dir = temp_path(true);
     file_put_contents("$dir/composer.json", '{"name": "test/app"}');
-    exec('cd ' . escapeshellarg($dir) . ' && composer require -q --no-interaction --ignore-platform-reqs phasync/swerve 2>&1', $out, $code);
+    // composer-pie main: its public-URL fallback (0.1.2) is what a build without a token relies on behind GitHub's limit
+    exec('cd ' . escapeshellarg($dir) . ' && composer require -q --no-interaction --ignore-platform-reqs phasync/swerve charm/composer-pie:dev-main 2>&1', $out, $code);
     expect($code)->toBe(0, implode("\n", $out));
     swerve_init($dir);
     $tag = 'swerve-init-test-' . getmypid();
@@ -88,5 +92,4 @@ it('writes a Dockerfile whose image serves with the extensions installed as it w
     } finally {
         exec("docker stop -t 2 $id 2>&1; docker rmi -f $tag 2>&1");
     }
-})->skip(!getenv('SWERVE_DOCKER_TEST'), 'builds a Docker image from the network: set SWERVE_DOCKER_TEST=1')
-    ->skip(fn () => getenv('SWERVE_DOCKER_TEST') && 0 !== (int) (exec('docker buildx version >/dev/null 2>&1; echo $?') ?: 1), 'the Dockerfile needs BuildKit (docker buildx)');
+})->skip(!getenv('SWERVE_DOCKER_TEST'), 'builds a Docker image from the network: set SWERVE_DOCKER_TEST=1');

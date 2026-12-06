@@ -12,7 +12,7 @@ function swerve_bare(array $env, array $argv = ['--http=127.0.0.1:1', 'x.php'], 
 {
     $cwd = temp_path(true);
     touch("$cwd/x.php"); // the command line is checked before the extensions: the app must exist
-    $proc = proc_open([PHP_BINARY, ...$php, '-n', __DIR__ . '/../bin/swerve.php', ...$argv], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $env + getenv());
+    $proc = proc_open([PHP_BINARY, ...$php, '-n', ...php_own_ext_flags(), __DIR__ . '/../bin/swerve.php', ...$argv], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $env + getenv());
     $out  = stream_get_contents($pipes[1]);
     $err  = stream_get_contents($pipes[2]);
 

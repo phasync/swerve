@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `swerve init`'s Dockerfile builds with the legacy builder too (Docker without buildx refused `RUN --mount`: "the --mount option requires BuildKit"). It installs the extensions without a token by default (composer-pie falls back to the release's public download when GitHub's API refuses); the BuildKit variant that passes a GitHub token as a build secret is in the Dockerfile as comments, and its README says when and how to use it.
+- swerve says that PHP lacks pcntl, posix or sockets, in one line with the fix (`docker-php-ext-install pcntl sockets` on the official images), before it downloads anything. It installed the extensions, then died with `Call to undefined function pcntl_exec()`.
+- A worker that exits with status 127 (the dynamic linker's "undefined symbol": an extension built for another PHP release, as ext-swerve 0.1.0 on PHP 8.3.0-8.3.35 at every form POST) is explained in the log once, with the fix. Workers that keep crashing (10 in a minute) are started more slowly, the delay doubling up to 30 seconds, instead of again at once forever; swerve keeps serving.
+- `swerve frobnicate` says `unknown command frobnicate`, not `frobnicate not found`.
 - Docs: every complete `swerve.php` in README.md and docs/ runs in CI and must answer `GET /` (`tests/DocsTest.php`, whose header has the conventions); the framework blocks of docs/applications.md must be `examples/frameworks/*/swerve.php`, which a new workflow runs in a new Laravel, Symfony and Slim project each and requests a page from. Getting started shows what the first `swerve.php` answers.
 - On PHP 8.3 (and 8.4 before 8.4.24, 8.5 before 8.5.9) a WebSocket moved to a WebSocket worker never answered: `socket_sendmsg()` passed fd 0 instead of the connection for a `Socket` object in `SCM_RIGHTS` (php-src e463914), so the WebSocket worker got its own stdin. Connections now go between processes as streams. The PHP 8.3 CI job is blocking again.
 

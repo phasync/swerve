@@ -80,6 +80,18 @@ final class Supervisor
     /** Raised as a child exits. */
     private object $exited;
 
+    /** @var list<float> when workers crashed (exited other than with 0) in the last CRASH_WINDOW seconds */
+    private array $crashes = [];
+
+    /** Whether the exit status 127 has been explained in the log. */
+    private bool $explained127 = false;
+
+    /** Crashes within this many seconds count together. */
+    public const CRASH_WINDOW = 60.0;
+
+    /** From this many crashes in the window on, workers are started more slowly. */
+    public const CRASH_LIMIT = 10;
+
     /**
      * @param resource $out stdout and stderr of the children
      */
@@ -215,14 +227,40 @@ final class Supervisor
             if (!isset($this->failedStart[$pid])) {
                 $this->logger->warning('Worker {n} exited ({status}); starting another', ['n' => $n, 'status' => $status]);
             }
-            unset($this->failedStart[$pid]);
-            if (\microtime(true) - $started < 1) {
-                phasync::sleep(1); // failing at once: not in a tight loop
+            if ('exit 127' === $status && !$this->explained127) {
+                $this->explained127 = true;
+                $this->logger->error(self::EXIT_127);
             }
+            $now = \microtime(true);
+            'exit 0' === $status || $this->crashes[] = $now;
+            $this->crashes = \array_values(\array_filter($this->crashes, static fn ($t) => $t > $now - self::CRASH_WINDOW));
+            $delay = self::restartDelay(\count($this->crashes), $now - $started);
+            if ($delay > 1) {
+                $this->logger->error('Workers keep crashing ({count} in the last minute, see above): the next starts in {delay} seconds', ['count' => \count($this->crashes), 'delay' => $delay]);
+            }
+            unset($this->failedStart[$pid]);
+            $delay > 0 && phasync::sleep($delay); // failing at once, or again and again: not in a tight loop
             if (!$this->stopping && $this->slots[$n] === $pid) {
                 $this->startWorker($n);
             }
         });
+    }
+
+    /** What exit status 127 of a forked worker means. */
+    public const EXIT_127 = 'Exit status 127 is a symbol lookup error ("undefined symbol" above): an extension was built for another PHP release than this one ('
+        . \PHP_VERSION . '). ext-swerve 0.1.0 on PHP 8.3.0-8.3.35, for one, ends the worker at every form POST. Update the extensions'
+        . ' (`vendor/bin/pie install phasync/ext-swerve` and phasync/ext-phasync, or `pie install` system-wide), or PHP to its latest patch release';
+
+    /**
+     * Seconds before a replacement worker starts: 1 for a worker that lived under a second (not a
+     * tight loop), and from CRASH_LIMIT crashes in CRASH_WINDOW on, doubling with each one more, up to
+     * 30. Swerve keeps serving: a request that crashes its worker must not stop the server.
+     */
+    public static function restartDelay(int $crashes, float $lifetime): float
+    {
+        $delay = $lifetime < 1 ? 1.0 : 0.0;
+
+        return $crashes < self::CRASH_LIMIT ? $delay : \max($delay, \min(30.0, 2.0 ** ($crashes - self::CRASH_LIMIT + 1)));
     }
 
     /** Hand the WebSockets slot $n moves to its WebSocket worker for their bootstrap file. */

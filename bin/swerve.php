@@ -95,9 +95,19 @@ if ('init' === ($argv[1] ?? null)) {
         $app     = $paths[0] ?? './swerve.php';
         $appFile = \realpath($app);
         if (false === $appFile) {
-            $fail("$app not found");
+            // a bare word is a command that does not exist (swerve frobnicate), not a missing file
+            $fail(\preg_match('/^[a-z][a-z0-9-]*$/i', $app) ? "unknown command $app (the commands: init; or run a swerve.php)" : "$app not found");
         }
         $workDir = \dirname($appFile);
+    }
+    // PHP's own extensions swerve needs: said before any download, as a later start over (pcntl_exec())
+    // or the workers (pcntl_fork(), sockets) would fail with an undefined function
+    $missing = \array_values(\array_filter(['pcntl', 'posix', 'sockets'], static fn ($e) => !\extension_loaded($e)));
+    if ($missing) {
+        $list = \implode(' ', $missing);
+        \fwrite(\STDERR, 'swerve: needs PHP\'s ' . \implode(' and ', $missing) . ' extension' . (\count($missing) > 1 ? 's' : '') . ', which this PHP (' . \PHP_BINARY . ') lacks. '
+            . "On the official Docker images: `docker-php-ext-install $list`; elsewhere they come with PHP's packages (Debian and Ubuntu: php" . \PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION . '-cli and php' . \PHP_MAJOR_VERSION . '.' . \PHP_MINOR_VERSION . "-common).\n");
+        exit(1);
     }
     // Only now the extensions, so a mistake on the command line is said before they are installed.
     // swerve runs on ext-phasync (the event loop) and ext-swerve (request lifecycles)
