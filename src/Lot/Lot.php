@@ -90,6 +90,9 @@ final class Lot
      */
     private \WeakMap $handed;
 
+    /** @var \WeakMap<\Socket, true> workers that said plain 'H': from before 'A', they never acknowledge */
+    private \WeakMap $ackless;
+
     /** The connections in $handed, which hold a descriptor here too. */
     private int $inFlight = 0;
 
@@ -116,6 +119,7 @@ final class Lot
         $this->onFailedStart = new \WeakMap();
         $this->greeted       = new \WeakMap();
         $this->handed        = new \WeakMap();
+        $this->ackless       = new \WeakMap();
         $this->room      = new \stdClass();
         $this->max       = self::connectionLimit();
         \stream_set_blocking($listener, false);
@@ -250,7 +254,7 @@ final class Lot
                     'R'     => $this->ready(\socket_export_stream($conn)),
                     'P'     => $this->ready(\socket_export_stream($conn), \substr($type, 1)),
                     'B'     => phasync::go(fn () => $this->wait(\socket_export_stream($conn), self::KEPT_ALIVE_TIMEOUT)),
-                    'H'     => $this->hello($socket),
+                    'H'     => $this->hello($socket, 'A' === ($type[1] ?? '')),
                     'A'     => $this->taken($socket),
                     'U'     => $this->upgrading[$socket] = true,
                     default => throw new \UnexpectedValueException("A worker sent '$type[0]'"),
@@ -379,8 +383,15 @@ final class Lot
      * A worker's new lifecycle: an ask of the one before it is void. Answered with 'h' after
      * whatever was sent before, so the new lifecycle takes those connections as its own.
      */
-    private function hello(\Socket $worker): void
+    private function hello(\Socket $worker, bool $acks): void
     {
+        // A worker from before 'A' (a downgrade in place under this master) says plain 'H': it waits
+        // for exactly 'h' or 's', and never says it took a connection, so none is kept for it
+        if ($acks) {
+            unset($this->ackless[$worker]);
+        } else {
+            $this->ackless[$worker] = true;
+        }
         if (isset($this->greeted[$worker], $this->onReady[$worker]) && !isset($this->stopping[$worker])) {
             $this->stopping[$worker] = 'S';
             ($this->onFailedStart[$worker] ?? static function (): void {})();
@@ -388,8 +399,8 @@ final class Lot
         $this->greeted[$worker] = true;
         $this->withdraw($worker);
         unset($this->upgrading[$worker]);
-        // 'A' along: this master takes acknowledgements (see LotClient)
-        LotClient::send($worker, isset($this->stopping[$worker]) || $this->closed ? 'sA' : 'hA');
+        // 'A' along, to a worker that sends them: this master takes acknowledgements (see LotClient)
+        LotClient::send($worker, (isset($this->stopping[$worker]) || $this->closed ? 's' : 'h') . ($acks ? 'A' : ''));
     }
 
     private function withdraw(\Socket $worker): void
@@ -418,6 +429,11 @@ final class Lot
             return;
         }
         unset($this->read[(int) $conn]);
+        if (isset($this->ackless[$worker])) {
+            \fclose($conn);   // a worker from before 'A': it has it now, as far as this master can tell
+
+            return;
+        }
         // Kept open until the worker says it took it: one that dies first never had it
         ($this->handed[$worker] ??= new \SplQueue())->enqueue([$conn, $read]);
         ++$this->inFlight;

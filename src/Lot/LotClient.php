@@ -27,10 +27,12 @@ use Swerve\Util\ObjectPoolTrait;
  *
  * - worker 'H': a lifecycle starts. The master forgets the ask of the one before and answers
  *   'h', after any connection it sent to that one: those are this lifecycle's to serve; or 's'
- *   when the worker is stopping: it exits without running the application. A master that takes
- *   'A' says so with the answer ('hA', 'sA'): a worker acknowledges only to one that does, since
- *   a master from before 'A' fails on it (a worker started by a reload loads swerve's code
- *   anew, so after an upgrade in place it may be newer than its master).
+ *   when the worker is stopping: it exits without running the application. A worker that sends
+ *   'A' says so in its hello ('HA'), and a master that takes 'A' says so in its answer ('hA',
+ *   'sA'): each side uses 'A' only with one that said it does. A worker started by a reload loads
+ *   swerve's code anew, so after an upgrade in place it may be newer than its master (one from
+ *   before 'A' fails on it), and after a downgrade older (one from before 'A' waits for exactly
+ *   'h' or 's', and never acknowledges: the master lets go of what it sends it, as it did then).
  * - worker 'N': next, please. The master answers 'C' with a connection that has a request
  *   waiting, as soon as it has one; or 'S' (the server shuts down) or 'L' (a reload replaces
  *   this worker): the worker stops, see {@see LotClient::stop()}.
@@ -170,7 +172,7 @@ final class LotClient
      */
     public function hello(): bool
     {
-        self::send($this->socket, 'H');
+        self::send($this->socket, 'HA');   // 'A': this worker acknowledges what it takes
         // Before the answer: what the master sent the lifecycle before, a connection to serve, or
         // the stop that its ask got; taken once the answer says whether the master takes 'A'
         $early = 0;
