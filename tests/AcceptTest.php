@@ -901,27 +901,30 @@ it('refuses output with echo in a PSR-7 handler: a 500, and the worker goes on',
 });
 
 it('serves static files on connections of their own without limit: none is left behind in the worker, which stays at its connection limit\'s room', function () {
-    // An open-file limit of 128: a worker holds at most 64 connections (Lot::connectionLimit()).
-    // Each connection that only fetched a file used to stay counted, its coroutine waiting to pass
-    // the accept() on, until the 64th: then the worker spun at full CPU and answered nothing more.
-    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=128']);
+    // An open-file limit of 1024, as in a Docker container: a worker holds at most 960 connections
+    // (Lot::connectionLimit()). Each connection that only fetched a file used to stay counted, its
+    // coroutine waiting to pass the accept() on, until the 960th: then the worker spun at full CPU
+    // and answered nothing more. (A lower limit makes the test fail in the parallel suite: Linux
+    // caps the descriptors a user has in flight over Unix sockets at the sender's open-file limit,
+    // and every swerve of the suite passes connections so.)
+    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=1024']);
     $bodies         = [];
-    for ($i = 0; $i < 300; ++$i) {
+    for ($i = 0; $i < 1100; ++$i) {
         $conn = native_connect($addr);
         fwrite($conn, "GET /a.txt HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n");
         $bodies[] = $status = native_read_response($conn)['status'] ?? null;
         fclose($conn);
         if (200 !== $status) {
-            break; // the worker stopped answering (at the 64th, before the fix): no need to wait for the rest
+            break; // the worker stopped answering (at about the 960th, before the fix): no need to wait for the rest
         }
     }
-    expect($bodies)->toBe(array_fill(0, 300, 200))
+    expect($bodies)->toBe(array_fill(0, 1100, 200))
         ->and(accept_request(native_connect($addr), '/app')['body'])->toBe('app')
         ->and(file_get_contents($log))->not->toContain('At the limit');
 });
 
 it('serves static files and the application alike on many concurrent kept-alive connections', function () {
-    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=128']);
+    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=1024']);
     $conns          = [];
     for ($i = 0; $i < 40; ++$i) {
         $conns[$i] = native_connect($addr);
@@ -936,5 +939,26 @@ it('serves static files and the application alike on many concurrent kept-alive 
         }
     }
     expect(file_get_contents($log))->not->toContain('At the limit');
+});
+
+it('keeps serving a kept-alive connection in its worker while swerve.php is between two accept()s, instead of handing it to the master', function () {
+    // A connection given to an accept() by another coroutine returns that accept() only later:
+    // a kept-alive connection whose next request arrived meanwhile must wait for swerve.php's next
+    // accept(), not go back to the master (which costs a round trip and moves it to any worker)
+    [, $addr] = accept_start('static-loop.php', 2);
+    $conns    = [];
+    for ($i = 0; $i < 16; ++$i) {
+        $conns[$i] = native_connect($addr);
+    }
+    $pids = [];
+    for ($round = 0; $round < 30; ++$round) {
+        foreach ($conns as $conn) {
+            fwrite($conn, "GET /pid HTTP/1.1\r\nHost: test\r\n\r\n");
+        }
+        foreach ($conns as $i => $conn) {
+            $pids[$i][native_read_response($conn)['headers']['x-pid'] ?? null] = true;
+        }
+    }
+    expect(array_map('count', $pids))->toBe(array_fill(0, 16, 1));
 });
 

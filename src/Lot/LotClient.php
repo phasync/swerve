@@ -111,6 +111,14 @@ final class LotClient
     private array $waiting = [];
 
     /**
+     * accept() calls running, including one whose request dispatch() just gave a connection
+     * and that has not returned yet: swerve.php's loop calls the next accept() as it returns, so
+     * a kept-alive connection whose next request arrives meanwhile waits here for it, instead of
+     * going back to the master and coming back again.
+     */
+    private int $accepting = 0;
+
+    /**
      * display_errors as the worker's swerve.php will have it once it asks for its first request:
      * inc/worker.php turns it off until then when errors are logged to stderr anyway, so an error
      * as swerve.php starts is printed once, not twice. Null: nothing to restore.
@@ -220,9 +228,14 @@ final class LotClient
         }
         $request         = new Accepted($handler, $files);
         $this->waiting[] = $request;
-        $this->dispatch();
-        while (\in_array($request, $this->waiting, true)) {
-            phasync::awaitFlag($this); // dispatch() gave a request a connection, or stop() failed them
+        ++$this->accepting;
+        try {
+            $this->dispatch();
+            while (\in_array($request, $this->waiting, true)) {
+                phasync::awaitFlag($this); // dispatch() gave a request a connection, or stop() failed them
+            }
+        } finally {
+            --$this->accepting;
         }
         if (!isset($this->started[$request])) {
             throw new WorkerStoppingException($this->stopping);
@@ -457,7 +470,7 @@ final class LotClient
 
                 return self::ENDED;
             }
-            if (++$served >= self::KEEP_LIMIT || [] === $this->waiting) {
+            if (++$served >= self::KEEP_LIMIT || ([] === $this->waiting && 0 === $this->accepting)) {
                 $this->giveBack($stream, 'R');
 
                 return self::ENDED;
