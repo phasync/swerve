@@ -4,12 +4,12 @@
 // it back after each kept-alive response; workers loop worker.php through run_next(), each
 // running the app's swerve.php, whose Swerve::accept() calls serve the requests.
 
-function accept_start(string $fixture, int $workers = 2, array $env = [], array $php = []): array
+function accept_start(string $fixture, int $workers = 2, array $env = [], array $php = [], array $wrap = []): array
 {
     $addr    = free_address();
     $log     = temp_path();
     $process = proc_open(
-        ['setsid', PHP_BINARY, ...ext_flags(), ...$php, __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
+        ['setsid', ...$wrap, PHP_BINARY, ...ext_flags(), ...$php, __DIR__ . '/../bin/swerve.php', "--http=$addr", "--workers=$workers", "--log=$log", __DIR__ . "/Fixtures/accept/$fixture"],
         [1 => ['file', '/dev/null', 'w'], 2 => ['file', $log, 'a']],
         $pipes,
         __DIR__ . '/Fixtures/accept',
@@ -899,3 +899,42 @@ it('refuses output with echo in a PSR-7 handler: a 500, and the worker goes on',
     expect(log_wait($log, '/Output in a PSR-7 handler/')[0] ?? null)->not->toBeNull();
     expect(probe($addr, '/hello'))->toBe('hello');
 });
+
+it('serves static files on connections of their own without limit: none is left behind in the worker, which stays at its connection limit\'s room', function () {
+    // An open-file limit of 128: a worker holds at most 64 connections (Lot::connectionLimit()).
+    // Each connection that only fetched a file used to stay counted, its coroutine waiting to pass
+    // the accept() on, until the 64th: then the worker spun at full CPU and answered nothing more.
+    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=128']);
+    $bodies         = [];
+    for ($i = 0; $i < 300; ++$i) {
+        $conn = native_connect($addr);
+        fwrite($conn, "GET /a.txt HTTP/1.1\r\nHost: test\r\nConnection: close\r\n\r\n");
+        $bodies[] = $status = native_read_response($conn)['status'] ?? null;
+        fclose($conn);
+        if (200 !== $status) {
+            break; // the worker stopped answering (at the 64th, before the fix): no need to wait for the rest
+        }
+    }
+    expect($bodies)->toBe(array_fill(0, 300, 200))
+        ->and(accept_request(native_connect($addr), '/app')['body'])->toBe('app')
+        ->and(file_get_contents($log))->not->toContain('At the limit');
+});
+
+it('serves static files and the application alike on many concurrent kept-alive connections', function () {
+    [, $addr, $log] = accept_start('static-loop.php', 1, wrap: ['prlimit', '--nofile=128']);
+    $conns          = [];
+    for ($i = 0; $i < 40; ++$i) {
+        $conns[$i] = native_connect($addr);
+    }
+    for ($round = 0; $round < 20; ++$round) {
+        foreach ($conns as $i => $conn) {
+            fwrite($conn, 0 === ($i + $round) % 3 ? "GET /app HTTP/1.1\r\nHost: test\r\n\r\n" : "GET /a.txt HTTP/1.1\r\nHost: test\r\n\r\n");
+        }
+        foreach ($conns as $i => $conn) {
+            $response = native_read_response($conn);
+            expect([$response['status'] ?? null, 0 === ($i + $round) % 3 ? $response['body'] : 'file'])->toBe([200, 0 === ($i + $round) % 3 ? 'app' : 'file']);
+        }
+    }
+    expect(file_get_contents($log))->not->toContain('At the limit');
+});
+

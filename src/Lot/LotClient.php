@@ -103,8 +103,12 @@ final class LotClient
     /** @var array<int, resource> kept alive, waiting for their next request, by resource id */
     private array $idle = [];
 
-    /** accept() calls waiting for a connection. */
-    private int $accepting = 0;
+    /**
+     * @var list<Accepted> requests waiting for a connection, oldest first: accept() calls, and
+     *                     requests whose connection served static files only (those don't use up
+     *                     the accept()), see dispatch()
+     */
+    private array $waiting = [];
 
     /**
      * display_errors as the worker's swerve.php will have it once it asks for its first request:
@@ -211,8 +215,16 @@ final class LotClient
      */
     public function accept(\Closure $handler, ?StaticFiles $files): Accepted
     {
-        $request = new Accepted($handler, $files);
-        if (!$this->assign($request)) {
+        if (null !== $this->stopping) {
+            throw new WorkerStoppingException($this->stopping);
+        }
+        $request         = new Accepted($handler, $files);
+        $this->waiting[] = $request;
+        $this->dispatch();
+        while (\in_array($request, $this->waiting, true)) {
+            phasync::awaitFlag($this); // dispatch() gave a request a connection, or stop() failed them
+        }
+        if (!isset($this->started[$request])) {
             throw new WorkerStoppingException($this->stopping);
         }
 
@@ -246,58 +258,51 @@ final class LotClient
     }
 
     /**
-     * Give $request a connection with a request waiting: one served here, else one from the
-     * master. False when the worker stops first: $request is done, and failed.
+     * Give the waiting requests connections, oldest first: one served here whose next request
+     * arrived, else one from the master. When none is left, ask the master for the next: below
+     * the connection limit at once, at it once a connection waiting on its client was closed to
+     * make room (reclaim()), else when a connection ends, which calls this again. Called whenever
+     * one of those changes; it never waits.
      */
-    private function assign(Accepted $request): bool
+    private function dispatch(): void
     {
-        ++$this->accepting;
-        try {
-            while (true) {
-                if (null !== $this->stopping) {
-                    $request->fail(new WorkerStoppingException($this->stopping));
-                    $request->done();
-
-                    return false;
-                }
-                if ([] !== $this->ready) {
-                    $offer                                = \array_shift($this->ready);
-                    $this->busy[(int) $offer->stream]     = $offer->stream;
-                    $offer->request                       = $request;
-                    $this->started[$request]              = true;
-                    phasync::raiseFlag($offer);
-
-                    return true;
-                }
-                if ([] !== $this->stash) {
-                    [$stream, $read]            = \array_shift($this->stash);
-                    $this->busy[(int) $stream]  = $stream;
-                    $this->started[$request]    = true;
-                    phasync::service($this->connection(...), $stream, $request, null, null, 0, $read);
-
-                    return true;
-                }
-                if (!$this->asking && \count($this->connections) + \count($this->stash) >= $this->max && !$this->reclaim()) {
-                    phasync::awaitFlag($this); // a connection ends, or one served here has its next request
-
-                    continue;
-                }
-                // The reader first: a service runs at once, and one started after the 'N' could
-                // take the answer, and raise the flag, before this waits for it
-                $this->reader ??= phasync::service($this->read(...));
-                if (!$this->asking) {
-                    if (null !== self::$displayErrors) {
-                        \ini_set('display_errors', self::$displayErrors);
-                        self::$displayErrors = null;
-                    }
-                    self::send($this->socket, 'N');
-                    $this->asking = true;
-                }
-                phasync::awaitFlag($this);
+        while ([] !== $this->waiting && null === $this->stopping) {
+            if ([] !== $this->ready) {
+                $request                          = \array_shift($this->waiting);
+                $offer                            = \array_shift($this->ready);
+                $this->busy[(int) $offer->stream] = $offer->stream;
+                $offer->request                   = $request;
+                $this->started[$request]          = true;
+                phasync::raiseFlag($offer);
+            } elseif ([] !== $this->stash) {
+                $request                   = \array_shift($this->waiting);
+                [$stream, $read]           = \array_shift($this->stash);
+                $this->busy[(int) $stream] = $stream;
+                $this->started[$request]   = true;
+                phasync::service($this->connection(...), $stream, $request, null, null, 0, $read);
+            } else {
+                $this->ask();
+                break;
             }
-        } finally {
-            --$this->accepting;
         }
+        phasync::raiseFlag($this); // the accept() calls look whether theirs got a connection
+    }
+
+    /** Ask the master for the next connection with a request waiting, unless asked already, or at the limit with no room to make. */
+    private function ask(): void
+    {
+        if ($this->asking || (\count($this->connections) + \count($this->stash) >= $this->max && !$this->reclaim())) {
+            return;
+        }
+        // The reader first: a service runs at once, and one started after the 'N' could take
+        // the answer before it is asked for
+        $this->reader ??= phasync::service($this->read(...));
+        if (null !== self::$displayErrors) {
+            \ini_set('display_errors', self::$displayErrors);
+            self::$displayErrors = null;
+        }
+        self::send($this->socket, 'N');
+        $this->asking = true;
     }
 
     /**
@@ -320,25 +325,47 @@ final class LotClient
             $http->prepend($read); // what another worker read of its request
         }
         $this->connections[$id] = [$http, \Fiber::getCurrent()];
-        $moved                  = false;
+        $outcome                = self::ENDED;
         try {
-            $moved = $this->serveConnection($stream, $http, $request, $resume, $served);
+            $outcome = $this->serveConnection($stream, $http, $request, $resume, $served);
         } finally {
-            if (!$moved) {
+            if (self::MOVED !== $outcome) {
                 unset($this->connections[$id]);
-                if (!HttpConnection::$exiting) {
-                    phasync::raiseFlag($this); // room for an accept() at the limit
-                }
             }
+        }
+        if (HttpConnection::$exiting) {
+            return;
+        }
+        if (self::FILES_ONLY === $outcome) {
+            // The request is not used up: it waits for another connection, ahead of the accept()
+            // calls (it is older), without a coroutine waiting for it
+            if (null === $this->stopping) {
+                \array_unshift($this->waiting, $request);
+            } else {
+                $request->fail(new WorkerStoppingException($this->stopping));
+                $request->done();
+            }
+        }
+        if (self::MOVED !== $outcome) {
+            $this->dispatch(); // a connection ended: room below the limit, or a request to serve
         }
     }
 
+    /** serveConnection(): the connection went on in another coroutine. */
+    private const MOVED = 1;
+
+    /** serveConnection(): the connection ended here (closed, handed back, or the lifecycle ends). */
+    private const ENDED = 0;
+
+    /** serveConnection(): the connection served static files only, and is gone: its request still waits for one. */
+    private const FILES_ONLY = 2;
+
     /**
-     * True when the connection went on in another coroutine.
+     * How the connection left this coroutine: MOVED, ENDED or FILES_ONLY.
      *
      * @param resource $stream
      */
-    private function serveConnection($stream, HttpConnection $http, Accepted $request, ?HttpClientRequest $resume, int $served): bool
+    private function serveConnection($stream, HttpConnection $http, Accepted $request, ?HttpClientRequest $resume, int $served): int
     {
         $id          = (int) $stream;
         $for         = null;
@@ -373,7 +400,7 @@ final class LotClient
             $open        = $http->serve(one: true, resume: $resume);
             $resume      = null;
             if (null === $open) {
-                return true;
+                return self::MOVED;
             }
             unset($this->busy[$id]);
             if (!$application) {
@@ -387,21 +414,21 @@ final class LotClient
                 if ($open) {
                     $this->handBack($http, $stream);
                 }
-                $this->assign($request);
-
-                return false;
+                return self::FILES_ONLY;
             }
             if (!$open) {
-                return false; // closed
+                return self::ENDED; // closed
             }
             if (!$http->bufferEmpty()) {
                 // The next request is read already (pipelined): only this worker can serve it
                 $this->ready[] = $offer = Offer::take($stream, $http);
-                phasync::raiseFlag($this);
+                $this->dispatch();
                 try {
-                    phasync::awaitFlag($offer);
+                    while (null === $offer->request) {
+                        phasync::awaitFlag($offer); // dispatch() may have given it a request already: a flag raised before the wait is not seen
+                    }
                 } catch (CancelledException) {
-                    return false; // the lifecycle ends: shutdown() closes it
+                    return self::ENDED; // the lifecycle ends: shutdown() closes it
                 }
                 $request = $offer->request;
                 $offer->returnToPool();
@@ -417,30 +444,32 @@ final class LotClient
                     \fclose($stream);
                 }
 
-                return false; // else the lifecycle ends: shutdown() hands it back
+                return self::ENDED; // else the lifecycle ends: shutdown() hands it back
             } catch (IOException|TimeoutException) {
                 unset($this->idle[$id]);
                 \fclose($stream);
 
-                return false;
+                return self::ENDED;
             }
             unset($this->idle[$id]);
             if ('' === \stream_socket_recvfrom($stream, 1, \STREAM_PEEK)) {
                 \fclose($stream); // readable because the client closed it
 
-                return false;
+                return self::ENDED;
             }
-            if (++$served >= self::KEEP_LIMIT || 0 === $this->accepting) {
+            if (++$served >= self::KEEP_LIMIT || [] === $this->waiting) {
                 $this->giveBack($stream, 'R');
 
-                return false;
+                return self::ENDED;
             }
             $this->ready[] = $offer = Offer::take($stream, null);
-            phasync::raiseFlag($this);
+            $this->dispatch();
             try {
-                phasync::awaitFlag($offer);
+                while (null === $offer->request) {
+                    phasync::awaitFlag($offer); // as above
+                }
             } catch (CancelledException) {
-                return false; // the lifecycle ends: shutdown() hands it back
+                return self::ENDED; // the lifecycle ends: shutdown() hands it back
             }
             $request = $offer->request;
             $offer->returnToPool();
@@ -538,7 +567,7 @@ final class LotClient
                 }
                 $this->stash[] = [\socket_export_stream($conn), \substr($type, 1)];
                 $this->acks && self::send($this->socket, 'A'); // taken: the master lets go of it
-                phasync::raiseFlag($this);
+                $this->dispatch();
             }
         } finally {
             $this->reader = null;
@@ -553,6 +582,11 @@ final class LotClient
     private function stop(StopReason $reason): void
     {
         $this->stopping = $reason;
+        foreach ($this->waiting as $request) {
+            $request->fail(new WorkerStoppingException($reason));
+            $request->done();
+        }
+        $this->waiting = [];
         phasync::raiseFlag($this);
         foreach ($this->idle as $id => $conn) {
             if (isset($this->reclaimed[$id])) {
