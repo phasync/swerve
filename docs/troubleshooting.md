@@ -28,8 +28,7 @@ phasync/ext-phasync` and `pie install phasync/ext-swerve` (with the same token, 
 
 ### No worker starts
 
-With swerve 0.3.0: the log says `Listening on ...`, then the same fatal error again and again, and
-requests hang. From the next release: `Worker 0 failed to start: its swerve.php ended before it asked for a request`, then `no worker
+The log says `Worker 0 failed to start: its swerve.php ended before it asked for a request`, then `no worker
 has started: stopping`, exit status 1. The application failed before its first `Swerve::accept()`,
 and the error above says how; often a static-files directory that does not exist (`accept('public/',
 ...)` in a project without `public/`: pass `null` for none). Once a worker has started, one that

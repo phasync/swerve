@@ -10,7 +10,7 @@ project ([charm/composer-pie](https://github.com/charm-php/composer-pie): pre-bu
 are any, else a build, with a prompt before it downloads a compiler), and starts over through
 `vendor/bin/php`, which loads the project's extensions. In a Docker build or CI, run the two
 commands as a build step (`COMPOSER_PIE_TOOLCHAIN=1` allows the compiler download); the Dockerfile
-`vendor/bin/swerve init` writes (next release) does so, after installing `unzip`, which PIE needs to unpack the
+`vendor/bin/swerve init` writes does so, after installing `unzip`, which PIE needs to unpack the
 binaries on the official images. To have them
 system-wide, `pie install phasync/ext-phasync phasync/ext-swerve` as root instead. An extension that
 is loaded but too old makes swerve say so and exit with code 1.
@@ -52,8 +52,8 @@ configuration, with one restart at startup. An explicit `-d` on the command line
 
 **Workers.** One per CPU (hardware thread) it may use by default: fewer when its CPU affinity
 (`taskset`, `docker --cpuset-cpus`) or its cgroup's CPU quota (`docker --cpus`, Kubernetes CPU
-limits; cgroup v2 `cpu.max` or v1 CFS quota, rounded up) allows fewer. (That is from the next
-release; 0.3.0 counts the machine's CPUs, so in a container pass `--workers` yourself.) On large machines fewer can be faster:
+limits; cgroup v2 `cpu.max` or v1 CFS quota, rounded up) allows fewer. (Before 0.3.1 it counted
+the machine's CPUs.) On large machines fewer can be faster:
 measure with your own application. In a `swerve.php` that loops, each worker holds its own copy of
 your application in memory.
 
@@ -140,7 +140,7 @@ vendor/
 .git/
 ```
 
-This is the Dockerfile `vendor/bin/swerve init` writes from the next release, and it builds with
+This is the Dockerfile `vendor/bin/swerve init` writes, and it builds with
 either builder, the legacy one or BuildKit. Behind a busy IP address GitHub's API can refuse the
 anonymous download ("Could not authenticate against github.com"). From composer-pie 0.1.2,
 composer-pie then downloads the binaries from the release's public URL, checked against its
@@ -158,10 +158,10 @@ RUN --mount=type=secret,id=github_token \
 and build with `GITHUB_TOKEN=<token> docker build --secret id=github_token,env=GITHUB_TOKEN -t my-app .`.
 
 `docker stop` sends `SIGTERM` and waits 10 s by default, as long as swerve's `--grace`: give it
-`--time=20` (or `stop_grace_period: 20s` in compose), so swerve's own drain finishes first. With
-0.3.0 the default `--workers` is the host's CPU count (56 on a large host), not the container's:
-pass `--workers` (e.g. `CMD ["vendor/bin/swerve", "--http=0.0.0.0:8080", "--workers=4"]`). From the
-next release the default follows the container's CPU limit (`docker --cpus`).
+`--time=20` (or `stop_grace_period: 20s` in compose), so swerve's own drain finishes first. The
+default `--workers` follows the container's CPU limit (`docker --cpus`); before 0.3.1 it was the
+host's CPU count (56 on a large host), so pass `--workers` there (e.g. `CMD ["vendor/bin/swerve",
+"--http=0.0.0.0:8080", "--workers=4"]`).
 
 ## nginx in front: TLS, and SSE through it
 

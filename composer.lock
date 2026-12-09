@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bd2b25b15f763903363abb69768b7e88",
+    "content-hash": "afe4194bc198ba523cb07ade0097d4a5",
     "packages": [
         {
             "name": "charm/composer-pie",

@@ -111,7 +111,7 @@ if ('init' === ($argv[1] ?? null)) {
     }
     // Only now the extensions, so a mistake on the command line is said before they are installed.
     // swerve runs on ext-phasync (the event loop) and ext-swerve (request lifecycles)
-    $needs  = ['phasync' => '2.1.0', 'swerve' => '0.1.0'];
+    $needs  = ['phasync' => '2.1.0', 'swerve' => '0.1.1'];
     $absent = $old = [];
     foreach ($needs as $name => $min) {
         $version = \phpversion($name);

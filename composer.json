@@ -24,7 +24,7 @@
     },
     "suggest": {
         "ext-phasync": "2.1.0 or later: the event loop. Installed into the project on first start (vendor/bin/pie install phasync/ext-phasync)",
-        "ext-swerve": "0.1.0 or later: request lifecycles. Installed into the project on first start (vendor/bin/pie install phasync/ext-swerve)",
+        "ext-swerve": "0.1.1 or later: request lifecycles. Installed into the project on first start (vendor/bin/pie install phasync/ext-swerve)",
         "phasync/serializor": "Swerve::upgrade() with a bootstrap file moves a closure to the WebSocket worker"
     },
     "bin": [
@@ -56,7 +56,7 @@
         "platform": {
             "php": "8.3.0",
             "ext-phasync": "2.1.0",
-            "ext-swerve": "0.1.0"
+            "ext-swerve": "0.1.1"
         }
     }
 }

@@ -3,7 +3,7 @@
 ```
 Usage: swerve [options] [swerve.php]
        swerve [options] -S [dir] [router.php]
-       swerve init            Write a minimal project into the current directory (never over a file; next release)
+       swerve init            Write a minimal project into the current directory (never over a file; from 0.3.1)
 
 Application:
   [swerve.php]           The application's runner, which calls Swerve::accept() (default: ./swerve.php)
@@ -15,7 +15,7 @@ Options:
   --http=<address>       Serve HTTP here: host:port, or unix:/path (default: 127.0.0.1:8080)
   --workers=<n>          Worker processes (default: one per CPU it may use: the CPU affinity
                          mask and a container's CPU quota count, e.g. 2 under docker --cpus=2.
-                         Swerve 0.3.0 counts all of the machine's CPUs instead)
+                         before 0.3.1, all of the machine's CPUs)
   --log=<path>           Append the log, and the workers' PHP errors, to this file instead of the terminal
   --grace=<seconds>      How long a stop waits for the requests in flight before it kills (default: 10)
   --watch                Reload when a PHP file of the application changes (for development)

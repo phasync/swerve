@@ -60,6 +60,25 @@ it('ends its requests with close(): onShutdown() runs, awaitShutdown() returns, 
     expect($out)->toBe("closed\nexited\n");
 });
 
+it('releases what a request held when its client leaves mid-response, not at close()', function () {
+    // phasync/swerve#137: the write that found the client gone ended the script without releasing
+    // its variables (a bailout), so each abandoned stream kept what it held until the server closed
+    [$process, $stdin, $stdout, $addr] = server_start();
+    try {
+        $conn = native_connect($addr['stream']);
+        fwrite($conn, "GET /stream HTTP/1.1\r\nHost: t\r\n\r\n");
+        fread($conn, 100);
+        fclose($conn);
+        $deadline = microtime(true) + 5;
+        while ('1' !== ($released = probe($addr['stream'], '/released')) && microtime(true) < $deadline) {
+            usleep(50000);
+        }
+        expect($released)->toBe('1');
+    } finally {
+        server_close($process, $stdin, $stdout);
+    }
+});
+
 it('stops accepting once closed', function () {
     [$process, $stdin, $stdout, $addr] = server_start();
     server_close($process, $stdin, $stdout);

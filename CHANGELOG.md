@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-09)
 
+Needs ext-swerve 0.1.1 (`vendor/bin/pie install phasync/ext-swerve` updates it; swerve says so as it starts), which also fixes form POSTs on PHP 8.3.0 to 8.3.35.
+
+- A request whose client left mid-response (its next write failed, `ignore_user_abort` off) releases its variables as it ends, as PHP does: they were kept until the worker or the `Swerve\Server` ended, so whatever they held stayed taken, and after as many abandoned streams as there were slots of a scarce resource, every request waited (#137). Fixed in ext-swerve 0.1.1.
 - A worker no longer stops answering after about a thousand connections that fetched static files only (the open-file limit less the reserve: 1024 by default in containers). Each such connection's coroutine waited to pass its unused `accept()` on to the next connection, and stayed counted against the worker's connection limit while it waited; at the limit the accept loop spun at full CPU and nothing was served again. The waiting coroutines also made every new connection wake all of them, so static files got slower as they were served. Requests now wait for a connection in one queue, which the worker serves as connections arrive or end, without a coroutine per request; a connection that served files only leaves at once.
 - `Swerve\WebSocketResponse::from($request, $handler)`: a PSR-15 application (a framework's controller) answers a WebSocket request with a response, which its middleware handles like any other; the handler runs with swerve's `WebSocket` once the `101` comes back from the middleware, and never when the middleware answered something else. A refused handshake is a plain 426, 400 or 403 response. `WebSocket::upgrade()` takes the `101`'s headers as PSR-7 gives them, as lists (a negotiated `permessage-deflate` was a TypeError).
 - A PSR-7 handler (a framework's controller) that calls `Swerve::upgrade()` itself no longer logs `HeadersSentException` when the connection closes: the response it returns after the upgrade is not sent, since the connection was the upgrade's.
